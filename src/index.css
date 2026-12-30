@@ -56,3 +56,45 @@ button {
     box-shadow: 0 0 34px rgba(212, 175, 55, 0.55);
   }
 }
+
+/* Hoja de impresión A4 (oculta en pantalla, única visible al imprimir) */
+.print-only-sheet {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-family: 'Inter', Arial, sans-serif !important;
+  }
+
+  .print-only-sheet thead {
+    display: table-header-group;
+  }
+
+  .print-only-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

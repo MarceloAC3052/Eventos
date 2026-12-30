@@ -20,6 +20,7 @@ import {
   toggleConfirmadoInvitado,
   eliminarFamilia,
 } from '../services/invitadosService';
+import { asignarFamiliaAMesa } from '../services/mesasService';
 import {
   construirMensajeInvitacion,
   formatearFechaLarga,
@@ -45,6 +46,7 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
   const [modalAbierto, setModalAbierto] = useState(false);
   const [familiaEditando, setFamiliaEditando] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  const [mesasOptimistas, setMesasOptimistas] = useState({});
 
   // Estado del formulario de familia (crear / editar)
   const [nombreFamilia, setNombreFamilia] = useState('');
@@ -168,7 +170,31 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
     window.open(`https://wa.me/549${numero}?text=${encodeURIComponent(mensaje)}`, '_blank');
   };
 
-  const getMesaNombre = (id) => mesas.find((m) => m.id === id)?.nombre || 'Sin mesa';
+  const handleCambiarMesaRapido = async (familia, nuevaMesaId) => {
+    const mesaDestino = mesas.find((m) => m.id === nuevaMesaId);
+    setMesasOptimistas((prev) => ({ ...prev, [familia.id]: nuevaMesaId }));
+    try {
+      await asignarFamiliaAMesa(
+        familia.id,
+        nuevaMesaId || null,
+        familia.nombre,
+        mesaDestino?.nombre || 'Sin mesa'
+      );
+      await onDataChange();
+      setMesasOptimistas((prev) => {
+        const next = { ...prev };
+        delete next[familia.id];
+        return next;
+      });
+    } catch (err) {
+      setMesasOptimistas((prev) => {
+        const next = { ...prev };
+        delete next[familia.id];
+        return next;
+      });
+      window.alert(err?.message || 'No se pudo cambiar la mesa en Supabase.');
+    }
+  };
 
   // Lista ordenada alfabéticamente por apellido/familia para impresión en puerta (excluye "No asiste")
   const familiasParaImprimir = useMemo(() => {
@@ -334,9 +360,47 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
                     <h3 style={{ fontFamily: hpTheme.fonts.heading, fontSize: '1.02rem', color: hpTheme.colors.goldLight }}>
                       {familia.nombre}
                     </h3>
-                    <p style={{ fontSize: '0.76rem', color: hpTheme.colors.textMuted, marginTop: '2px' }}>
-                      Mesa: {getMesaNombre(familia.mesa_id)} · {familia.invitados.length} integrante(s)
-                    </p>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
+                        marginTop: '4px',
+                        fontSize: '0.76rem',
+                        color: hpTheme.colors.textMuted,
+                      }}
+                    >
+                      <span>Mesa:</span>
+                      <select
+                        aria-label={`Mesa asignada a ${familia.nombre}`}
+                        value={
+                          mesasOptimistas[familia.id] !== undefined
+                            ? mesasOptimistas[familia.id]
+                            : familia.mesa_id || ''
+                        }
+                        onChange={(e) => handleCambiarMesaRapido(familia, e.target.value)}
+                        style={{
+                          backgroundColor: hpTheme.colors.bgPrimary,
+                          color: hpTheme.colors.goldLight,
+                          border: `1px solid ${hpTheme.colors.borderGold}`,
+                          borderRadius: '8px',
+                          padding: '3px 8px',
+                          fontSize: '0.74rem',
+                          fontWeight: 500,
+                          cursor: 'pointer',
+                          outline: 'none',
+                        }}
+                      >
+                        <option value="">Sin mesa</option>
+                        {mesas.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nombre}
+                          </option>
+                        ))}
+                      </select>
+                      <span>· {familia.invitados.length} integrante(s)</span>
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -543,28 +607,52 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
             />
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <select
-                value={mesaId}
-                onChange={(e) => setMesaId(e.target.value)}
-                style={inputStyle}
-              >
-                <option value="">Sin mesa asignada</option>
-                {mesas.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.75rem',
+                    color: hpTheme.colors.goldLight,
+                    marginBottom: '4px',
+                  }}
+                >
+                  Mesa asignada
+                </label>
+                <select
+                  value={mesaId}
+                  onChange={(e) => setMesaId(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="">Sin mesa</option>
+                  {mesas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              <select
-                value={estadoFamilia}
-                onChange={(e) => setEstadoFamilia(e.target.value)}
-                style={inputStyle}
-              >
-                <option value="pendiente">Pendiente</option>
-                <option value="confirmado">Confirmado</option>
-                <option value="no_asiste">No asiste</option>
-              </select>
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.75rem',
+                    color: hpTheme.colors.goldLight,
+                    marginBottom: '4px',
+                  }}
+                >
+                  Estado
+                </label>
+                <select
+                  value={estadoFamilia}
+                  onChange={(e) => setEstadoFamilia(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="pendiente">Pendiente</option>
+                  <option value="confirmado">Confirmado</option>
+                  <option value="no_asiste">No asiste</option>
+                </select>
+              </div>
             </div>
 
             <input

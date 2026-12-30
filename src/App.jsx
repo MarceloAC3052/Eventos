@@ -28,6 +28,7 @@ import { getInsumos } from './services/insumosService';
 import { getTareas } from './services/tareasService';
 
 import Onboarding from './components/Onboarding';
+import InstallAppButton from './components/InstallAppButton';
 import InvitadosPage from './pages/InvitadosPage';
 import MesasPage from './pages/MesasPage';
 import PagosPage from './pages/PagosPage';
@@ -200,24 +201,28 @@ function App() {
             </p>
           </div>
 
-          <button
-            onClick={() => setAjustesAbierto(true)}
-            title="Ajustes y configuración"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'transparent',
-              color: hpTheme.colors.goldLight,
-              border: `1px solid ${hpTheme.colors.borderGold}`,
-              borderRadius: '10px',
-              padding: '7px 11px',
-              fontSize: '0.78rem',
-            }}
-          >
-            <Settings size={14} />
-            Ajustes
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <InstallAppButton label="Instalar app" />
+
+            <button
+              onClick={() => setAjustesAbierto(true)}
+              title="Ajustes y configuración"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: 'transparent',
+                color: hpTheme.colors.goldLight,
+                border: `1px solid ${hpTheme.colors.borderGold}`,
+                borderRadius: '10px',
+                padding: '7px 11px',
+                fontSize: '0.78rem',
+              }}
+            >
+              <Settings size={14} />
+              Ajustes
+            </button>
+          </div>
         </div>
       </header>
 

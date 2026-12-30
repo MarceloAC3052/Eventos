@@ -168,6 +168,74 @@ export const crearFamilia = async ({
   return normalizarFamiliaRow(data);
 };
 
+export const actualizarFamilia = async (
+  familiaId,
+  { nombre, telefono_whatsapp = '', mesa_id = null, estado = 'pendiente', notas = '', integrantes = [] }
+) => {
+  const integrantesLimpios = integrantes
+    .filter((i) => i.nombre && i.nombre.trim())
+    .map((i) => ({
+      id: i.id || generateLocalId(),
+      nombre: i.nombre.trim(),
+      tipo_menu: i.tipo_menu || 'normal',
+      confirmado:
+        estado === 'confirmado'
+          ? true
+          : estado === 'no_asiste'
+            ? false
+            : Boolean(i.confirmado),
+    }));
+
+  const listaFinal =
+    integrantesLimpios.length > 0
+      ? integrantesLimpios
+      : [
+          {
+            id: generateLocalId(),
+            nombre: nombre.trim(),
+            tipo_menu: 'normal',
+            confirmado: estado === 'confirmado',
+          },
+        ];
+
+  const estadoFinal =
+    estado === 'no_asiste'
+      ? 'no_asiste'
+      : estado === 'confirmado' || listaFinal.every((i) => i.confirmado)
+        ? 'confirmado'
+        : 'pendiente';
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({
+      nombre: nombre.trim(),
+      mesa_id: mesa_id || null,
+      cantidad: listaFinal.length,
+      confirmado: estadoFinal === 'confirmado',
+      notas: serializarNotasFamilia({
+        texto: notas,
+        telefono_whatsapp,
+        estado: estadoFinal,
+        integrantes: listaFinal,
+      }),
+    })
+    .eq('id', familiaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo actualizar la familia.');
+  }
+
+  await registrarActividad({
+    evento_id: data.evento_id,
+    accion: 'editó invitados',
+    detalle: `${nombre.trim()} (${listaFinal.length} pers.)`,
+  });
+
+  return normalizarFamiliaRow(data);
+};
+
 export const actualizarEstadoFamilia = async (familiaId, nuevoEstado) => {
   const { data: row, error: fetchError } = await supabase
     .from('invitados')

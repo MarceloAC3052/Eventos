@@ -153,6 +153,12 @@ export default function TarjetaPage({ onDataChange }) {
     return `MIS 15 - ${quinceanera} | ${infoFamilia.nombreFamilia} | Casa asignada: ${infoFamilia.nombreMesa} | Invitados: ${cantidadTexto}`;
   }, [evento, familiaSeleccionada, infoFamilia]);
 
+  const leyendaPase = familiaSeleccionada
+    ? `Pase personal e intransferible · Válido para ${infoFamilia.totalInvitados} ${
+        infoFamilia.totalInvitados === 1 ? 'persona' : 'personas'
+      }`
+    : 'Pase personal e intransferible';
+
   const mensajeFinal = useMemo(
     () => construirMensajeInvitacion(evento, familiaSeleccionada),
     [evento, familiaSeleccionada]
@@ -302,13 +308,18 @@ export default function TarjetaPage({ onDataChange }) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
+    // Leyenda discreta de pase personal debajo del QR
+    ctx.fillStyle = '#7A5922';
+    ctx.font = 'italic 16px Georgia, serif';
+    ctx.fillText(leyendaPase, width / 2, 782);
+
     // Datos del evento al pie
     ctx.fillStyle = '#3B2314';
     ctx.font = '600 19px Inter, sans-serif';
     ctx.fillText(
       `${formatearFechaLarga(evento?.fecha)} · ${evento?.hora || '21:00'} hs`,
       width / 2,
-      812
+      826
     );
 
     ctx.fillStyle = '#5B4028';
@@ -316,12 +327,12 @@ export default function TarjetaPage({ onDataChange }) {
     ctx.fillText(
       `${evento?.salon || 'El Gran Comedor'}${evento?.direccion ? ` · ${evento.direccion}` : ''}`,
       width / 2,
-      848
+      860
     );
 
-    ctx.fillStyle = '#7A5922';
-    ctx.font = 'italic 16px Georgia, serif';
-    ctx.fillText('Escaneá este QR con tu celular para ver los datos de tu Casa', width / 2, 892);
+    ctx.fillStyle = '#8A6B3A';
+    ctx.font = 'italic 14px Georgia, serif';
+    ctx.fillText('Escaneá este QR con tu celular para ver los datos de tu Casa', width / 2, 898);
 
     const slug = infoFamilia.nombreFamilia
       .toLowerCase()
@@ -689,7 +700,20 @@ export default function TarjetaPage({ onDataChange }) {
               />
             </div>
 
-            <p style={{ fontSize: '0.7rem', color: '#6E4E2E', lineHeight: 1.35 }}>
+            <p
+              style={{
+                fontSize: '0.73rem',
+                fontStyle: 'italic',
+                fontWeight: 500,
+                color: '#7A5922',
+                lineHeight: 1.4,
+                marginTop: '2px',
+              }}
+            >
+              {leyendaPase}
+            </p>
+
+            <p style={{ fontSize: '0.68rem', color: '#8A6B3A', lineHeight: 1.35 }}>
               Escaneable sin internet con cualquier cámara de celular
             </p>
           </div>

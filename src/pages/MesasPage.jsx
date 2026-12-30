@@ -16,6 +16,7 @@ import {
   actualizarMesa,
   eliminarMesa,
   asignarFamiliaAMesa,
+  crearMesasBaseSiVacio,
 } from '../services/mesasService';
 
 const CASAS_ESTILOS = {
@@ -249,6 +250,57 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
           <span>
             Hay {resumen.excedidas} mesa(s) que superan su capacidad máxima. Reasigná alguna familia o ampliá el cupo.
           </span>
+        </div>
+      )}
+
+      {/* Estado vacío con botón rápido para cargar las 5 mesas base */}
+      {mesas.length === 0 && (
+        <div
+          style={{
+            backgroundColor: hpTheme.colors.bgCard,
+            border: `1px solid ${hpTheme.colors.borderGold}`,
+            borderRadius: '14px',
+            padding: '24px 16px',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '12px',
+          }}
+        >
+          <p style={{ color: hpTheme.colors.textSecondary, fontSize: '0.9rem' }}>
+            Todavía no hay mesas creadas para este evento.
+          </p>
+          <button
+            type="button"
+            disabled={guardando}
+            onClick={async () => {
+              setGuardando(true);
+              try {
+                await crearMesasBaseSiVacio();
+                await onDataChange();
+              } catch (err) {
+                window.alert(err?.message || 'No se pudieron crear las mesas base.');
+              } finally {
+                setGuardando(false);
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: hpTheme.colors.gold,
+              color: hpTheme.colors.bgPrimary,
+              border: 'none',
+              borderRadius: '10px',
+              padding: '10px 16px',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+            }}
+          >
+            <Shield size={16} />
+            {guardando ? 'Creando mesas...' : 'Cargar las 5 mesas base de Hogwarts'}
+          </button>
         </div>
       )}
 

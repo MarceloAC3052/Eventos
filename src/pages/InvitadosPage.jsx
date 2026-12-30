@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -11,6 +11,7 @@ import {
   UserPlus,
   Printer,
   Pencil,
+  Shield,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
@@ -20,10 +21,15 @@ import {
   toggleConfirmadoInvitado,
   eliminarFamilia,
 } from '../services/invitadosService';
-import { asignarFamiliaAMesa } from '../services/mesasService';
+import {
+  asignarFamiliaAMesa,
+  crearMesasBaseSiVacio,
+  getMesas,
+} from '../services/mesasService';
 import {
   construirMensajeInvitacion,
   formatearFechaLarga,
+  getActiveEventoId,
 } from '../services/eventoService';
 
 const FILTROS = [
@@ -40,13 +46,288 @@ const MENU_LABELS = {
   celiaco: 'Celíaco',
 };
 
-export default function InvitadosPage({ familias = [], mesas = [], evento = null, onDataChange }) {
+function FamiliaModal({
+  abierto,
+  familiaEditando,
+  mesas = [],
+  guardando,
+  cargandoMesasBase,
+  nombreFamilia,
+  setNombreFamilia,
+  telefono,
+  setTelefono,
+  mesaId,
+  setMesaId,
+  estadoFamilia,
+  setEstadoFamilia,
+  notas,
+  setNotas,
+  integrantes,
+  onAgregarIntegrante,
+  onCambiarIntegrante,
+  onQuitarIntegrante,
+  onCargarMesasBase,
+  onCerrar,
+  onGuardar,
+  cardStyle,
+  inputStyle,
+}) {
+  if (!abierto) return null;
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(0,0,0,0.75)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '16px',
+        zIndex: 50,
+      }}
+    >
+      <form
+        onSubmit={onGuardar}
+        style={{
+          ...cardStyle,
+          width: '100%',
+          maxWidth: '460px',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ fontFamily: hpTheme.fonts.heading, color: hpTheme.colors.gold }}>
+            {familiaEditando ? 'Editar Familia / Grupo' : 'Nueva Familia / Grupo'}
+          </h3>
+          <button
+            type="button"
+            onClick={onCerrar}
+            style={{ background: 'none', border: 'none', color: hpTheme.colors.textMuted }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <input
+          type="text"
+          required
+          placeholder="Nombre (ej. Familia Rodríguez)"
+          value={nombreFamilia}
+          onChange={(e) => setNombreFamilia(e.target.value)}
+          style={inputStyle}
+        />
+
+        <input
+          type="tel"
+          placeholder="WhatsApp (ej. 3874123456)"
+          value={telefono}
+          onChange={(e) => setTelefono(e.target.value)}
+          style={inputStyle}
+        />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div>
+            <label
+              htmlFor="modal-familia-mesa"
+              style={{
+                display: 'block',
+                fontSize: '0.75rem',
+                color: hpTheme.colors.goldLight,
+                marginBottom: '4px',
+              }}
+            >
+              Mesa asignada
+            </label>
+            <select
+              id="modal-familia-mesa"
+              value={mesaId}
+              onChange={(e) => setMesaId(e.target.value)}
+              style={inputStyle}
+            >
+              <option value="">Sin mesa</option>
+              {mesas.map((mesa) => (
+                <option key={mesa.id} value={mesa.id}>
+                  {mesa.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="modal-familia-estado"
+              style={{
+                display: 'block',
+                fontSize: '0.75rem',
+                color: hpTheme.colors.goldLight,
+                marginBottom: '4px',
+              }}
+            >
+              Estado
+            </label>
+            <select
+              id="modal-familia-estado"
+              value={estadoFamilia}
+              onChange={(e) => setEstadoFamilia(e.target.value)}
+              style={inputStyle}
+            >
+              <option value="pendiente">Pendiente</option>
+              <option value="confirmado">Confirmado</option>
+              <option value="no_asiste">No asiste</option>
+            </select>
+          </div>
+        </div>
+
+        {mesas.length === 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              backgroundColor: 'rgba(212, 175, 55, 0.1)',
+              border: `1px solid ${hpTheme.colors.borderGold}`,
+              borderRadius: '10px',
+              padding: '8px 10px',
+              fontSize: '0.76rem',
+              color: hpTheme.colors.goldLight,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>Este evento aún no tiene mesas creadas.</span>
+            <button
+              type="button"
+              disabled={cargandoMesasBase}
+              onClick={onCargarMesasBase}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                backgroundColor: hpTheme.colors.gold,
+                color: hpTheme.colors.bgPrimary,
+                border: 'none',
+                borderRadius: '8px',
+                padding: '5px 10px',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+              }}
+            >
+              <Shield size={13} />
+              {cargandoMesasBase ? 'Creando...' : 'Cargar mesas base'}
+            </button>
+          </div>
+        )}
+
+        <input
+          type="text"
+          placeholder="Notas (opcional, ej. Tíos por parte de mamá)"
+          value={notas}
+          onChange={(e) => setNotas(e.target.value)}
+          style={inputStyle}
+        />
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.82rem', color: hpTheme.colors.goldLight }}>Integrantes</span>
+            <button
+              type="button"
+              onClick={onAgregarIntegrante}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                background: 'none',
+                border: 'none',
+                color: hpTheme.colors.gold,
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}
+            >
+              <UserPlus size={14} /> Agregar otro
+            </button>
+          </div>
+
+          {integrantes.map((item, idx) => (
+            <div key={item.id || idx} style={{ display: 'flex', gap: '6px' }}>
+              <input
+                type="text"
+                placeholder="Nombre del invitado"
+                value={item.nombre}
+                onChange={(e) => onCambiarIntegrante(idx, 'nombre', e.target.value)}
+                style={{ ...inputStyle, flex: 2 }}
+              />
+              <select
+                value={item.tipo_menu}
+                onChange={(e) => onCambiarIntegrante(idx, 'tipo_menu', e.target.value)}
+                style={{ ...inputStyle, flex: 1 }}
+              >
+                <option value="normal">Normal</option>
+                <option value="infantil">Infantil</option>
+                <option value="vegetariano">Vegetariano</option>
+                <option value="celiaco">Celíaco</option>
+              </select>
+              {integrantes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onQuitarIntegrante(idx)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: hpTheme.colors.gryffindor.text,
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="submit"
+          disabled={guardando}
+          style={{
+            backgroundColor: hpTheme.colors.gold,
+            color: hpTheme.colors.bgPrimary,
+            border: 'none',
+            borderRadius: '10px',
+            padding: '11px',
+            fontWeight: 700,
+            fontSize: '0.9rem',
+            marginTop: '4px',
+            opacity: guardando ? 0.7 : 1,
+          }}
+        >
+          {guardando
+            ? 'Guardando...'
+            : familiaEditando
+              ? 'Guardar cambios'
+              : 'Guardar familia'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default function InvitadosPage({
+  familias = [],
+  mesas: mesasProp = [],
+  evento = null,
+  onDataChange,
+}) {
   const [filtro, setFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [modalAbierto, setModalAbierto] = useState(false);
   const [familiaEditando, setFamiliaEditando] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  const [cargandoMesasBase, setCargandoMesasBase] = useState(false);
   const [mesasOptimistas, setMesasOptimistas] = useState({});
+  const [mesasLocales, setMesasLocales] = useState(null);
 
   // Estado del formulario de familia (crear / editar)
   const [nombreFamilia, setNombreFamilia] = useState('');
@@ -57,6 +338,44 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
   const [integrantes, setIntegrantes] = useState([
     { nombre: '', tipo_menu: 'normal', confirmado: false },
   ]);
+
+  const eventoIdActual = evento?.id || getActiveEventoId();
+
+  // Cargar siempre las mesas reales desde Supabase al montar la vista de Invitados
+  const recargarMesasDesdeSupabase = useCallback(async () => {
+    if (!eventoIdActual) return;
+    const lista = await getMesas(eventoIdActual);
+    setMesasLocales(lista);
+  }, [eventoIdActual]);
+
+  useEffect(() => {
+    let cancelado = false;
+    if (!eventoIdActual) return undefined;
+    getMesas(eventoIdActual).then((lista) => {
+      if (!cancelado) {
+        setMesasLocales(lista);
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [eventoIdActual, mesasProp]);
+
+  const mesas = mesasLocales !== null ? mesasLocales : mesasProp;
+
+  const handleCargarMesasBase = async () => {
+    if (!eventoIdActual || cargandoMesasBase) return;
+    setCargandoMesasBase(true);
+    try {
+      const creadas = await crearMesasBaseSiVacio(eventoIdActual);
+      setMesasLocales(creadas);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'No se pudieron crear las mesas base.');
+    } finally {
+      setCargandoMesasBase(false);
+    }
+  };
 
   const resumen = useMemo(() => {
     const todos = familias.flatMap((f) => f.invitados);
@@ -85,6 +404,7 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
     setNotas('');
     setIntegrantes([{ nombre: '', tipo_menu: 'normal', confirmado: false }]);
     setModalAbierto(true);
+    recargarMesasDesdeSupabase();
   };
 
   const abrirModalEditar = (familia) => {
@@ -105,6 +425,7 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
         : [{ nombre: '', tipo_menu: 'normal', confirmado: false }]
     );
     setModalAbierto(true);
+    recargarMesasDesdeSupabase();
   };
 
   const handleAgregarIntegrante = () => {
@@ -127,11 +448,13 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
 
     setGuardando(true);
     try {
+      const mesaFinal = mesaId || null;
+
       if (familiaEditando) {
         await actualizarFamilia(familiaEditando.id, {
           nombre: nombreFamilia,
           telefono_whatsapp: telefono,
-          mesa_id: mesaId,
+          mesa_id: mesaFinal,
           estado: estadoFamilia,
           notas,
           integrantes,
@@ -140,7 +463,7 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
         await crearFamilia({
           nombre: nombreFamilia,
           telefono_whatsapp: telefono,
-          mesa_id: mesaId,
+          mesa_id: mesaFinal,
           estado: estadoFamilia,
           notas,
           integrantes,
@@ -302,6 +625,47 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
         </div>
       </div>
 
+      {/* Aviso útil si el evento todavía no tiene mesas creadas en Supabase */}
+      {mesasLocales !== null && mesas.length === 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            flexWrap: 'wrap',
+            backgroundColor: 'rgba(212, 175, 55, 0.1)',
+            border: `1px solid ${hpTheme.colors.borderGold}`,
+            borderRadius: '12px',
+            padding: '10px 14px',
+            fontSize: '0.82rem',
+            color: hpTheme.colors.goldLight,
+          }}
+        >
+          <span>Todavía no hay mesas creadas para este evento.</span>
+          <button
+            type="button"
+            disabled={cargandoMesasBase}
+            onClick={handleCargarMesasBase}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: hpTheme.colors.gold,
+              color: hpTheme.colors.bgPrimary,
+              border: 'none',
+              borderRadius: '9px',
+              padding: '7px 12px',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+            }}
+          >
+            <Shield size={14} />
+            {cargandoMesasBase ? 'Creando mesas...' : 'Cargar las 5 mesas base'}
+          </button>
+        </div>
+      )}
+
       {/* Buscador */}
       <div style={{ position: 'relative' }}>
         <Search
@@ -393,9 +757,9 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
                         }}
                       >
                         <option value="">Sin mesa</option>
-                        {mesas.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nombre}
+                        {mesas.map((mesa) => (
+                          <option key={mesa.id} value={mesa.id}>
+                            {mesa.nombre}
                           </option>
                         ))}
                       </select>
@@ -546,206 +910,41 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
         )}
       </div>
 
-      {/* Modal Agregar Familia */}
-      {modalAbierto && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.75)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            zIndex: 50,
-          }}
-        >
-          <form
-            onSubmit={handleGuardarFamilia}
-            style={{
-              ...cardStyle,
-              width: '100%',
-              maxWidth: '460px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ fontFamily: hpTheme.fonts.heading, color: hpTheme.colors.gold }}>
-                {familiaEditando ? 'Editar Familia / Grupo' : 'Nueva Familia / Grupo'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setModalAbierto(false);
-                  setFamiliaEditando(null);
-                }}
-                style={{ background: 'none', border: 'none', color: hpTheme.colors.textMuted }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <input
-              type="text"
-              required
-              placeholder="Nombre (ej. Familia Rodríguez)"
-              value={nombreFamilia}
-              onChange={(e) => setNombreFamilia(e.target.value)}
-              style={inputStyle}
-            />
-
-            <input
-              type="tel"
-              placeholder="WhatsApp (ej. 3874123456)"
-              value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-              style={inputStyle}
-            />
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    color: hpTheme.colors.goldLight,
-                    marginBottom: '4px',
-                  }}
-                >
-                  Mesa asignada
-                </label>
-                <select
-                  value={mesaId}
-                  onChange={(e) => setMesaId(e.target.value)}
-                  style={inputStyle}
-                >
-                  <option value="">Sin mesa</option>
-                  {mesas.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    color: hpTheme.colors.goldLight,
-                    marginBottom: '4px',
-                  }}
-                >
-                  Estado
-                </label>
-                <select
-                  value={estadoFamilia}
-                  onChange={(e) => setEstadoFamilia(e.target.value)}
-                  style={inputStyle}
-                >
-                  <option value="pendiente">Pendiente</option>
-                  <option value="confirmado">Confirmado</option>
-                  <option value="no_asiste">No asiste</option>
-                </select>
-              </div>
-            </div>
-
-            <input
-              type="text"
-              placeholder="Notas (opcional, ej. Tíos por parte de mamá)"
-              value={notas}
-              onChange={(e) => setNotas(e.target.value)}
-              style={inputStyle}
-            />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.82rem', color: hpTheme.colors.goldLight }}>Integrantes</span>
-                <button
-                  type="button"
-                  onClick={handleAgregarIntegrante}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    background: 'none',
-                    border: 'none',
-                    color: hpTheme.colors.gold,
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                  }}
-                >
-                  <UserPlus size={14} /> Agregar otro
-                </button>
-              </div>
-
-              {integrantes.map((item, idx) => (
-                <div key={idx} style={{ display: 'flex', gap: '6px' }}>
-                  <input
-                    type="text"
-                    placeholder="Nombre del invitado"
-                    value={item.nombre}
-                    onChange={(e) => handleCambiarIntegrante(idx, 'nombre', e.target.value)}
-                    style={{ ...inputStyle, flex: 2 }}
-                  />
-                  <select
-                    value={item.tipo_menu}
-                    onChange={(e) => handleCambiarIntegrante(idx, 'tipo_menu', e.target.value)}
-                    style={{ ...inputStyle, flex: 1 }}
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="infantil">Infantil</option>
-                    <option value="vegetariano">Vegetariano</option>
-                    <option value="celiaco">Celíaco</option>
-                  </select>
-                  {integrantes.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleQuitarIntegrante(idx)}
-                      style={{ background: 'none', border: 'none', color: hpTheme.colors.gryffindor.text }}
-                    >
-                      <X size={16} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="submit"
-              disabled={guardando}
-              style={{
-                backgroundColor: hpTheme.colors.gold,
-                color: hpTheme.colors.bgPrimary,
-                border: 'none',
-                borderRadius: '10px',
-                padding: '11px',
-                fontWeight: 700,
-                fontSize: '0.9rem',
-                marginTop: '4px',
-                opacity: guardando ? 0.7 : 1,
-              }}
-            >
-              {guardando
-                ? 'Guardando...'
-                : familiaEditando
-                  ? 'Guardar cambios'
-                  : 'Guardar familia'}
-            </button>
-          </form>
-        </div>
-      )}
+      {/* Modal Agregar / Editar Familia */}
+      <FamiliaModal
+        abierto={modalAbierto}
+        familiaEditando={familiaEditando}
+        mesas={mesas}
+        guardando={guardando}
+        cargandoMesasBase={cargandoMesasBase}
+        nombreFamilia={nombreFamilia}
+        setNombreFamilia={setNombreFamilia}
+        telefono={telefono}
+        setTelefono={setTelefono}
+        mesaId={mesaId}
+        setMesaId={setMesaId}
+        estadoFamilia={estadoFamilia}
+        setEstadoFamilia={setEstadoFamilia}
+        notas={notas}
+        setNotas={setNotas}
+        integrantes={integrantes}
+        onAgregarIntegrante={handleAgregarIntegrante}
+        onCambiarIntegrante={handleCambiarIntegrante}
+        onQuitarIntegrante={handleQuitarIntegrante}
+        onCargarMesasBase={handleCargarMesasBase}
+        onCerrar={() => {
+          setModalAbierto(false);
+          setFamiliaEditando(null);
+        }}
+        onGuardar={handleGuardarFamilia}
+        cardStyle={cardStyle}
+        inputStyle={inputStyle}
+      />
 
       {/* Hoja A4 limpia para impresión en puerta (oculta en pantalla) */}
       {typeof document !== 'undefined' &&
         createPortal(
           <div className="print-only-sheet">
-            {/* Encabezado de impresión */}
             <div
               style={{
                 borderBottom: '2px solid #111111',
@@ -762,7 +961,10 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
                   Lista de Ingreso — Mis 15 de {evento?.nombre_quinceanera || 'Quinceañera'}
                 </h1>
                 <p style={{ fontSize: '10pt', color: '#333333', marginTop: '4px' }}>
-                  Fecha: <strong style={{ textTransform: 'capitalize' }}>{formatearFechaLarga(evento?.fecha)}</strong>
+                  Fecha:{' '}
+                  <strong style={{ textTransform: 'capitalize' }}>
+                    {formatearFechaLarga(evento?.fecha)}
+                  </strong>
                   {evento?.hora ? ` (${evento.hora} hs)` : ''} · Salón:{' '}
                   <strong>{evento?.salon || 'A confirmar'}</strong>
                 </p>
@@ -777,7 +979,6 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
               </div>
             </div>
 
-            {/* Tabla ordenada alfabéticamente */}
             <table
               style={{
                 width: '100%',
@@ -885,7 +1086,6 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
               </tbody>
             </table>
 
-            {/* Pie de página con total confirmados y observaciones */}
             <div
               style={{
                 marginTop: '18px',
@@ -920,4 +1120,3 @@ export default function InvitadosPage({ familias = [], mesas = [], evento = null
     </div>
   );
 }
-

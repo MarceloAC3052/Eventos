@@ -29,6 +29,7 @@ import { getTareas } from './services/tareasService';
 
 import Onboarding from './components/Onboarding';
 import InstallAppButton from './components/InstallAppButton';
+import PaseMagicoView from './components/PaseMagicoView';
 import InvitadosPage from './pages/InvitadosPage';
 import MesasPage from './pages/MesasPage';
 import PagosPage from './pages/PagosPage';
@@ -54,6 +55,23 @@ const formatARS = (valor = 0) =>
   }).format(valor);
 
 function App() {
+  const [pasePublico] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('pase') !== '1') return null;
+    return {
+      quince: params.get('quince') || '',
+      familia: params.get('familia') || 'Invitación General',
+      casa: params.get('casa') || 'A definir en recepción',
+      cant: Number(params.get('cant') || 0),
+      fecha: params.get('fecha') || '',
+      hora: params.get('hora') || '',
+      salon: params.get('salon') || '',
+      direccion: params.get('direccion') || '',
+      dressCode: params.get('dressCode') || '',
+    };
+  });
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [refreshKey, setRefreshKey] = useState(0);
   const [ajustesAbierto, setAjustesAbierto] = useState(false);
@@ -119,6 +137,11 @@ function App() {
     const diff = Math.ceil((fechaEvento - hoyBase) / (1000 * 60 * 60 * 24));
     return diff > 0 ? diff : 0;
   }, [data.evento, hoyBase]);
+
+  // Si la URL incluye ?pase=1, mostrar directamente el Pase Mágico sin Onboarding ni barra inferior
+  if (pasePublico) {
+    return <PaseMagicoView pase={pasePublico} />;
+  }
 
   // Si todavía no hay perfil o evento configurado, mostrar pantalla de Onboarding
   if (!data.perfil || !data.evento) {

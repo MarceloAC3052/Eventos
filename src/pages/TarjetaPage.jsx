@@ -145,12 +145,23 @@ export default function TarjetaPage({ onDataChange }) {
     };
   }, [familiaSeleccionada, mesaAsignada]);
 
-  const qrTexto = useMemo(() => {
-    const quinceanera = evento?.nombre_quinceanera || 'Sofía';
-    const cantidadTexto = familiaSeleccionada
-      ? `${infoFamilia.totalInvitados} (${infoFamilia.confirmados} confirmados)`
-      : 'General';
-    return `MIS 15 - ${quinceanera} | ${infoFamilia.nombreFamilia} | Casa asignada: ${infoFamilia.nombreMesa} | Invitados: ${cantidadTexto}`;
+  const qrUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const params = new URLSearchParams({
+      pase: '1',
+      quince: evento?.nombre_quinceanera || '',
+      familia: familiaSeleccionada ? infoFamilia.nombreFamilia : 'Invitación General',
+      casa: familiaSeleccionada ? infoFamilia.nombreMesa : 'A definir en recepción',
+      cant: String(familiaSeleccionada ? infoFamilia.totalInvitados : 0),
+      fecha: evento?.fecha || '',
+      hora: evento?.hora || '',
+      salon: evento?.salon || '',
+      dressCode: evento?.dress_code || '',
+    });
+    if (evento?.direccion) {
+      params.set('direccion', evento.direccion);
+    }
+    return `${origin}/?${params.toString()}`;
   }, [evento, familiaSeleccionada, infoFamilia]);
 
   const leyendaPase = familiaSeleccionada
@@ -332,7 +343,7 @@ export default function TarjetaPage({ onDataChange }) {
 
     ctx.fillStyle = '#8A6B3A';
     ctx.font = 'italic 14px Georgia, serif';
-    ctx.fillText('Escaneá este QR con tu celular para ver los datos de tu Casa', width / 2, 898);
+    ctx.fillText('Escaneá este QR con tu celular para abrir tu Pase Mágico', width / 2, 898);
 
     const slug = infoFamilia.nombreFamilia
       .toLowerCase()
@@ -691,8 +702,8 @@ export default function TarjetaPage({ onDataChange }) {
               }}
             >
               <QRCodeCanvas
-                value={qrTexto}
-                size={164}
+                value={qrUrl}
+                size={176}
                 bgColor="#FFFDF7"
                 fgColor="#2B1D12"
                 level="M"
@@ -714,7 +725,7 @@ export default function TarjetaPage({ onDataChange }) {
             </p>
 
             <p style={{ fontSize: '0.68rem', color: '#8A6B3A', lineHeight: 1.35 }}>
-              Escaneable sin internet con cualquier cámara de celular
+              Escaneá el QR con tu celular para abrir tu Pase Mágico
             </p>
           </div>
 

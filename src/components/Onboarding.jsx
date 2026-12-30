@@ -3,6 +3,7 @@ import { Sparkles, Mail, Shield, ArrowRight, RotateCcw } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import { saveEvento, savePerfil } from '../services/eventoService';
 import { crearMesasBaseSiVacio } from '../services/mesasService';
+import InstallAppButton from './InstallAppButton';
 
 const ROLES = ['Papá', 'Mamá', 'Organizador'];
 
@@ -331,9 +332,17 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
           </button>
         </form>
 
-        {/* Acceso opcional a datos demo */}
-        {onLoadDemo && (
-          <div style={{ marginTop: '16px', textAlign: 'center' }}>
+        {/* Acceso opcional a datos demo + botón sutil para instalar PWA */}
+        <div
+          style={{
+            marginTop: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '12px',
+          }}
+        >
+          {onLoadDemo && (
             <button
               type="button"
               onClick={onLoadDemo}
@@ -351,8 +360,10 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
               <RotateCcw size={13} />
               ¿Preferís explorar primero? Cargar datos de prueba (Demo)
             </button>
-          </div>
-        )}
+          )}
+
+          <InstallAppButton label="Instalar en el celular" />
+        </div>
       </div>
     </div>
   );

@@ -352,3 +352,129 @@ export const eliminarFamilia = async (familiaId, nombreFamilia = '') => {
     detalle: nombreFamilia || row?.nombre || 'Grupo eliminado',
   });
 };
+
+export const getInvitacionPublicaPorId = async (familiaId) => {
+  if (!familiaId) return null;
+
+  const { data: invRow, error: invError } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('id', familiaId)
+    .maybeSingle();
+
+  if (invError || !invRow) {
+    return null;
+  }
+
+  const familia = normalizarFamiliaRow(invRow);
+
+  const [eventoRes, mesaRes] = await Promise.all([
+    supabase.from('eventos').select('*').eq('id', invRow.evento_id).maybeSingle(),
+    invRow.mesa_id
+      ? supabase.from('mesas').select('*').eq('id', invRow.mesa_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  const eventoRow = eventoRes.data;
+  const mesaRow = mesaRes.data;
+
+  return {
+    familia,
+    evento: eventoRow
+      ? {
+          ...eventoRow,
+          presupuesto: Number(eventoRow.presupuesto || 0),
+          presupuesto_total: Number(eventoRow.presupuesto || 0),
+        }
+      : null,
+    mesa: mesaRow
+      ? {
+          id: mesaRow.id,
+          evento_id: mesaRow.evento_id,
+          nombre: mesaRow.nombre,
+          capacidad: Number(mesaRow.capacidad || 10),
+          capacidad_max: Number(mesaRow.capacidad || 10),
+          color: mesaRow.color || 'gold',
+        }
+      : null,
+  };
+};
+
+export const confirmarAsistenciaPublica = async (
+  familiaId,
+  { integrantes = [], estado = 'confirmado' }
+) => {
+  const { data: row, error: fetchError } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('id', familiaId)
+    .single();
+
+  if (fetchError || !row) {
+    throw new Error('No se encontró la invitación para confirmar.');
+  }
+
+  const actual = normalizarFamiliaRow(row);
+  const listaBase = integrantes.length > 0 ? integrantes : actual.invitados;
+
+  const listaActualizada = listaBase.map((inv) => ({
+    id: inv.id || generateLocalId(),
+    nombre: inv.nombre.trim(),
+    tipo_menu: inv.tipo_menu || 'normal',
+    confirmado:
+      estado === 'no_asiste'
+        ? false
+        : estado === 'confirmado' && integrantes.length === 0
+          ? true
+          : Boolean(inv.confirmado),
+  }));
+
+  const algunoConfirmado = listaActualizada.some((i) => i.confirmado);
+  const todosConfirmados =
+    listaActualizada.length > 0 && listaActualizada.every((i) => i.confirmado);
+
+  const estadoFinal =
+    estado === 'no_asiste' || !algunoConfirmado
+      ? 'no_asiste'
+      : todosConfirmados
+        ? 'confirmado'
+        : 'confirmado';
+
+  const cantConfirmados = listaActualizada.filter((i) => i.confirmado).length;
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({
+      confirmado: estadoFinal === 'confirmado',
+      notas: serializarNotasFamilia({
+        texto: actual.notas,
+        telefono_whatsapp: actual.telefono_whatsapp,
+        estado: estadoFinal,
+        integrantes: listaActualizada,
+      }),
+    })
+    .eq('id', familiaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo guardar la confirmación.');
+  }
+
+  // Registrar actividad pública con el nombre de la familia
+  try {
+    await supabase.from('actividad').insert({
+      evento_id: row.evento_id,
+      usuario: `${actual.nombre} (Invitado)`,
+      accion: estadoFinal === 'confirmado' ? 'confirmó asistencia' : 'indicó que no asiste',
+      detalle:
+        estadoFinal === 'confirmado'
+          ? `${cantConfirmados} de ${listaActualizada.length} lugar(es) confirmado(s)`
+          : 'No podrá asistir',
+    });
+  } catch {
+    // No bloquear la confirmación del invitado si falla el log de actividad
+  }
+
+  return normalizarFamiliaRow(data);
+};

@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import { useMemo, useState } from 'react';
 import {
   MessageCircle,
   Copy,
@@ -12,17 +11,17 @@ import {
   Clock,
   MapPin,
   Sparkles,
-  Wand2,
-  Download,
+  ExternalLink,
+  Link2,
   Shield,
   Crown,
-  Users,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
   actualizarEvento,
   getMensajeBase,
   guardarMensajeBase,
+  construirLinkInvitacion,
   construirMensajeInvitacion,
   formatearFechaLarga,
   MENSAJE_BASE_DEFAULT,
@@ -36,50 +35,13 @@ const PLACEHOLDERS = [
   '{salon}',
   '{direccion}',
   '{dress_code}',
+  '{link}',
 ];
-
-const CASA_THEME_MAP = {
-  gryffindor: {
-    bg: hpTheme.colors.gryffindor.bg,
-    solidBg: `linear-gradient(145deg, ${hpTheme.colors.gryffindor.main} 0%, #1E2233 85%)`,
-    border: hpTheme.colors.gryffindor.light,
-    text: hpTheme.colors.gryffindor.text,
-    lema: 'Valentía, audacia y corazón noble',
-  },
-  slytherin: {
-    bg: hpTheme.colors.slytherin.bg,
-    solidBg: `linear-gradient(145deg, ${hpTheme.colors.slytherin.main} 0%, #1E2233 85%)`,
-    border: hpTheme.colors.slytherin.light,
-    text: hpTheme.colors.slytherin.text,
-    lema: 'Astucia, elegancia y determinación',
-  },
-  ravenclaw: {
-    bg: hpTheme.colors.ravenclaw.bg,
-    solidBg: `linear-gradient(145deg, ${hpTheme.colors.ravenclaw.main} 0%, #1E2233 85%)`,
-    border: hpTheme.colors.ravenclaw.light,
-    text: hpTheme.colors.ravenclaw.text,
-    lema: 'Ingenio, sabiduría y creatividad',
-  },
-  hufflepuff: {
-    bg: hpTheme.colors.hufflepuff.bg,
-    solidBg: `linear-gradient(145deg, ${hpTheme.colors.hufflepuff.main} 0%, #1E2233 85%)`,
-    border: hpTheme.colors.hufflepuff.light,
-    text: hpTheme.colors.hufflepuff.text,
-    lema: 'Lealtad, alegría y amistad sincera',
-  },
-  gold: {
-    bg: 'rgba(212, 175, 55, 0.2)',
-    solidBg: `linear-gradient(145deg, ${hpTheme.colors.goldDark} 0%, #1E2233 80%)`,
-    border: hpTheme.colors.gold,
-    text: hpTheme.colors.goldLight,
-    lema: 'Mesa de Honor · El Gran Comedor',
-  },
-};
 
 export default function TarjetaPage({ evento = null, familias = [], mesas = [], onDataChange }) {
   const [familiaId, setFamiliaId] = useState(() => familias[0]?.id || '');
-  const [copiado, setCopiado] = useState(false);
-  const [descargado, setDescargado] = useState(false);
+  const [copiadoMensaje, setCopiadoMensaje] = useState(false);
+  const [copiadoLink, setCopiadoLink] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   // Modal editar mensaje base
@@ -98,23 +60,10 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
     presupuesto_total: '',
   });
 
-  // Modal Sombrero Seleccionador
-  const [modalSombrero, setModalSombrero] = useState(false);
-  const [faseSombrero, setFaseSombrero] = useState('pensando'); // 'pensando' | 'revelado'
-  const timerSombreroRef = useRef(null);
-  const qrContainerRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerSombreroRef.current) {
-        clearTimeout(timerSombreroRef.current);
-      }
-    };
-  }, []);
-
   const familiaSeleccionada = useMemo(() => {
-    if (!familiaId) return null;
-    return familias.find((f) => f.id === familiaId) || familias[0] || null;
+    if (!familias.length) return null;
+    if (!familiaId) return familias[0];
+    return familias.find((f) => f.id === familiaId) || familias[0];
   }, [familias, familiaId]);
 
   const mesaAsignada = useMemo(() => {
@@ -122,54 +71,22 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
     return mesas.find((m) => m.id === familiaSeleccionada.mesa_id) || null;
   }, [familiaSeleccionada, mesas]);
 
-  const infoFamilia = useMemo(() => {
-    const nombreFamilia = familiaSeleccionada?.nombre || 'Invitación General';
-    const nombreMesa = mesaAsignada?.nombre || 'A definir en recepción';
-    const colorMesa = mesaAsignada?.color || 'gold';
-    const totalInvitados = familiaSeleccionada?.invitados?.length || 0;
-    const confirmados =
-      familiaSeleccionada?.invitados?.filter((i) => i.confirmado).length || 0;
-
-    return {
-      nombreFamilia,
-      nombreMesa,
-      colorMesa,
-      totalInvitados,
-      confirmados,
-    };
-  }, [familiaSeleccionada, mesaAsignada]);
-
-  const qrUrl = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const params = new URLSearchParams({
-      pase: '1',
-      quince: evento?.nombre_quinceanera || '',
-      familia: familiaSeleccionada ? infoFamilia.nombreFamilia : 'Invitación General',
-      casa: familiaSeleccionada ? infoFamilia.nombreMesa : 'A definir en recepción',
-      cant: String(familiaSeleccionada ? infoFamilia.totalInvitados : 0),
-      fecha: evento?.fecha || '',
-      hora: evento?.hora || '',
-      salon: evento?.salon || '',
-      dressCode: evento?.dress_code || '',
-    });
-    if (evento?.direccion) {
-      params.set('direccion', evento.direccion);
-    }
-    return `${origin}/?${params.toString()}`;
-  }, [evento, familiaSeleccionada, infoFamilia]);
-
-  const leyendaPase = familiaSeleccionada
-    ? `Pase personal e intransferible · Válido para ${infoFamilia.totalInvitados} ${
-        infoFamilia.totalInvitados === 1 ? 'persona' : 'personas'
-      }`
-    : 'Pase personal e intransferible';
+  const linkPrivado = useMemo(
+    () => (familiaSeleccionada?.id ? construirLinkInvitacion(familiaSeleccionada.id) : ''),
+    [familiaSeleccionada]
+  );
 
   const mensajeFinal = useMemo(
     () => construirMensajeInvitacion(evento, familiaSeleccionada),
     [evento, familiaSeleccionada]
   );
 
-  const inicial = (evento?.nombre_quinceanera || 'S').trim().charAt(0).toUpperCase() || 'S';
+  const quinceanera = evento?.nombre_quinceanera || 'Fiorella';
+  const inicial = quinceanera.trim().charAt(0).toUpperCase() || 'F';
+  const totalInvitados = familiaSeleccionada?.invitados?.length || 0;
+  const esGranComedor =
+    mesaAsignada?.color === 'gold' ||
+    (mesaAsignada?.nombre || '').toLowerCase().includes('gran comedor');
 
   const abrirModalMensaje = () => {
     setMensajeDraft(getMensajeBase(evento));
@@ -222,153 +139,34 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
     }
   };
 
-  const iniciarRevelacionSombrero = () => {
-    if (timerSombreroRef.current) clearTimeout(timerSombreroRef.current);
-    setModalSombrero(true);
-    setFaseSombrero('pensando');
-    timerSombreroRef.current = setTimeout(() => {
-      setFaseSombrero('revelado');
-    }, 1150);
-  };
-
-  const cerrarModalSombrero = () => {
-    if (timerSombreroRef.current) clearTimeout(timerSombreroRef.current);
-    setModalSombrero(false);
-  };
-
-  const handleDescargarTarjetaQR = () => {
-    const qrCanvas = qrContainerRef.current?.querySelector('canvas');
-    if (!qrCanvas) return;
-
-    // Genera una tarjeta PNG prolija lista para adjuntar por WhatsApp
-    const width = 720;
-    const height = 960;
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = width;
-    exportCanvas.height = height;
-    const ctx = exportCanvas.getContext('2d');
-    if (!ctx) return;
-
-    // Fondo pergamino
-    const grad = ctx.createRadialGradient(width / 2, 160, 40, width / 2, height / 2, 620);
-    grad.addColorStop(0, '#FBF0D9');
-    grad.addColorStop(0.6, '#F5E6C8');
-    grad.addColorStop(1, '#E6CE9F');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Doble borde dorado
-    ctx.strokeStyle = '#B8860B';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(20, 20, width - 40, height - 40);
-    ctx.strokeStyle = 'rgba(153, 122, 21, 0.7)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(34, 34, width - 68, height - 68);
-
-    // Sello de lacre bordó
-    ctx.beginPath();
-    ctx.arc(width / 2, 108, 42, 0, Math.PI * 2);
-    ctx.fillStyle = '#7F1D1D';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#D4AF37';
-    ctx.stroke();
-
-    ctx.fillStyle = '#F3E5AB';
-    ctx.font = 'bold 42px Cinzel, Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(inicial, width / 2, 110);
-
-    // Títulos
-    ctx.fillStyle = '#7A5922';
-    ctx.font = 'bold 16px Inter, sans-serif';
-    ctx.fillText('INVITACIÓN OFICIAL · PASE DE ADMISIÓN', width / 2, 184);
-
-    ctx.fillStyle = '#3B2314';
-    ctx.font = 'bold 40px Cinzel, Georgia, serif';
-    ctx.fillText(`Mis 15 · ${evento?.nombre_quinceanera || 'Sofía'}`, width / 2, 234);
-
-    // Línea divisoria
-    ctx.strokeStyle = '#B8860B';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(width / 2 - 120, 266);
-    ctx.lineTo(width / 2 + 120, 266);
-    ctx.stroke();
-
-    // Familia y Casa
-    ctx.fillStyle = '#5B1A1A';
-    ctx.font = 'bold 28px Cinzel, Georgia, serif';
-    ctx.fillText(infoFamilia.nombreFamilia, width / 2, 314);
-
-    ctx.fillStyle = '#4A3423';
-    ctx.font = '600 20px Inter, sans-serif';
-    ctx.fillText(`Casa / Mesa: ${infoFamilia.nombreMesa}`, width / 2, 352);
-
-    if (familiaSeleccionada) {
-      ctx.fillStyle = '#6B4E35';
-      ctx.font = '18px Inter, sans-serif';
-      ctx.fillText(
-        `Invitados: ${infoFamilia.totalInvitados} · Confirmados: ${infoFamilia.confirmados}`,
-        width / 2,
-        384
-      );
+  const copiarAlPortapapeles = async (texto, onSuccess) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      onSuccess();
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = texto;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+      onSuccess();
     }
+  };
 
-    // Marco del QR
-    const qrSize = 320;
-    const qrX = (width - qrSize) / 2;
-    const qrY = 420;
-    ctx.fillStyle = '#FFFDF7';
-    ctx.fillRect(qrX - 18, qrY - 18, qrSize + 36, qrSize + 36);
-    ctx.strokeStyle = '#B8860B';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(qrX - 18, qrY - 18, qrSize + 36, qrSize + 36);
+  const handleCopiarLink = () => {
+    if (!linkPrivado) return;
+    copiarAlPortapapeles(linkPrivado, () => {
+      setCopiadoLink(true);
+      setTimeout(() => setCopiadoLink(false), 2200);
+    });
+  };
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
-
-    // Leyenda discreta de pase personal debajo del QR
-    ctx.fillStyle = '#7A5922';
-    ctx.font = 'italic 16px Georgia, serif';
-    ctx.fillText(leyendaPase, width / 2, 782);
-
-    // Datos del evento al pie
-    ctx.fillStyle = '#3B2314';
-    ctx.font = '600 19px Inter, sans-serif';
-    ctx.fillText(
-      `${formatearFechaLarga(evento?.fecha)} · ${evento?.hora || '21:00'} hs`,
-      width / 2,
-      826
-    );
-
-    ctx.fillStyle = '#5B4028';
-    ctx.font = '18px Inter, sans-serif';
-    ctx.fillText(
-      `${evento?.salon || 'El Gran Comedor'}${evento?.direccion ? ` · ${evento.direccion}` : ''}`,
-      width / 2,
-      860
-    );
-
-    ctx.fillStyle = '#8A6B3A';
-    ctx.font = 'italic 14px Georgia, serif';
-    ctx.fillText('Escaneá este QR con tu celular para abrir tu Pase Mágico', width / 2, 898);
-
-    const slug = infoFamilia.nombreFamilia
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    const link = document.createElement('a');
-    link.download = `tarjeta-qr-${slug || 'invitacion'}.png`;
-    link.href = exportCanvas.toDataURL('image/png');
-    link.click();
-
-    setDescargado(true);
-    setTimeout(() => setDescargado(false), 2200);
+  const handleCopiarMensaje = () => {
+    copiarAlPortapapeles(mensajeFinal, () => {
+      setCopiadoMensaje(true);
+      setTimeout(() => setCopiadoMensaje(false), 2200);
+    });
   };
 
   const handleEnviarWhatsApp = () => {
@@ -379,28 +177,6 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
       : `https://wa.me/?text=${encoded}`;
     window.open(url, '_blank');
   };
-
-  const handleCopiarMensaje = async () => {
-    try {
-      await navigator.clipboard.writeText(mensajeFinal);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2200);
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = mensajeFinal;
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      document.body.removeChild(area);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2200);
-    }
-  };
-
-  const casaVisual = CASA_THEME_MAP[infoFamilia.colorMesa] || CASA_THEME_MAP.gold;
-  const esGranComedor =
-    infoFamilia.colorMesa === 'gold' ||
-    infoFamilia.nombreMesa.toLowerCase().includes('gran comedor');
 
   const cardStyle = {
     backgroundColor: hpTheme.colors.bgCard,
@@ -442,7 +218,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
               textTransform: 'uppercase',
             }}
           >
-            Carta de admisión · QR local &amp; Sombrero Seleccionador
+            Invitación digital · Enlace privado por familia
           </p>
           <h2
             style={{
@@ -452,7 +228,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
               marginTop: '2px',
             }}
           >
-            Tarjeta de Hogwarts
+            Tarjeta de Invitación
           </h2>
         </div>
 
@@ -497,55 +273,139 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
         </div>
       </div>
 
-      {/* Selector de familia para personalizar */}
-      <div style={cardStyle}>
-        <label
-          style={{
-            display: 'block',
-            fontSize: '0.78rem',
-            color: hpTheme.colors.goldLight,
-            marginBottom: '6px',
-            fontWeight: 600,
-          }}
-        >
-          Previsualizar carta y QR para familia / grupo
-        </label>
-        <select
-          value={familiaSeleccionada?.id || ''}
-          onChange={(e) => setFamiliaId(e.target.value)}
-          style={inputStyle}
-        >
-          <option value="">Invitación general (sin destinatario fijo)</option>
-          {familias.map((f) => {
-            const mesa = mesas.find((m) => m.id === f.mesa_id)?.nombre;
-            return (
-              <option key={f.id} value={f.id}>
-                {f.nombre} ({f.invitados.length} pers.)
-                {mesa ? ` · ${mesa}` : ' · sin mesa'}
-              </option>
-            );
-          })}
-        </select>
+      {/* Selector de familia + Enlace privado único */}
+      <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div>
+          <label
+            htmlFor="tarjeta-select-familia"
+            style={{
+              display: 'block',
+              fontSize: '0.78rem',
+              color: hpTheme.colors.goldLight,
+              marginBottom: '6px',
+              fontWeight: 600,
+            }}
+          >
+            Seleccioná una familia para ver su enlace privado
+          </label>
+          <select
+            id="tarjeta-select-familia"
+            value={familiaSeleccionada?.id || ''}
+            onChange={(e) => setFamiliaId(e.target.value)}
+            style={inputStyle}
+          >
+            {familias.length === 0 ? (
+              <option value="">Todavía no hay familias cargadas</option>
+            ) : (
+              familias.map((f) => {
+                const mesa = mesas.find((m) => m.id === f.mesa_id)?.nombre;
+                return (
+                  <option key={f.id} value={f.id}>
+                    {f.nombre} ({f.invitados.length} pers.)
+                    {mesa ? ` · ${mesa}` : ' · sin mesa'}
+                  </option>
+                );
+              })
+            )}
+          </select>
+        </div>
+
+        {linkPrivado && (
+          <div
+            style={{
+              backgroundColor: hpTheme.colors.bgPrimary,
+              border: `1px solid ${hpTheme.colors.borderGold}`,
+              borderRadius: '11px',
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: hpTheme.colors.goldLight }}>
+              <Link2 size={14} color={hpTheme.colors.gold} />
+              <span>Enlace privado único (se actualiza solo si editás la familia o su mesa):</span>
+            </div>
+
+            <div
+              style={{
+                fontSize: '0.76rem',
+                color: hpTheme.colors.textSecondary,
+                wordBreak: 'break-all',
+                backgroundColor: 'rgba(255,255,255,0.03)',
+                padding: '7px 9px',
+                borderRadius: '8px',
+              }}
+            >
+              {linkPrivado}
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleCopiarLink}
+                style={{
+                  flex: '1 1 130px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                  color: hpTheme.colors.goldLight,
+                  border: `1px solid ${hpTheme.colors.borderGold}`,
+                  borderRadius: '9px',
+                  padding: '8px 12px',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                }}
+              >
+                {copiadoLink ? <Check size={14} /> : <Copy size={14} />}
+                {copiadoLink ? '¡Enlace copiado!' : 'Copiar enlace'}
+              </button>
+
+              <a
+                href={linkPrivado}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  flex: '1 1 130px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  backgroundColor: hpTheme.colors.gold,
+                  color: hpTheme.colors.bgPrimary,
+                  textDecoration: 'none',
+                  borderRadius: '9px',
+                  padding: '8px 12px',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                }}
+              >
+                <ExternalLink size={14} />
+                Ver vista pública
+              </a>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Carta de Admisión de Hogwarts (Pergamino + QR) */}
+      {/* Vista previa sobria estilo Carta de Pergamino (sin QR) */}
       <section
         style={{
-          background: 'radial-gradient(circle at top, #FBF0D9 0%, #F5E6C8 55%, #EAD3A8 100%)',
-          color: '#2B1D12',
-          borderRadius: '16px',
+          background: 'radial-gradient(ellipse at top, #FCF5E5 0%, #F4E7CC 55%, #E8D5B0 100%)',
+          color: '#2B1E14',
+          borderRadius: '15px',
           padding: '10px',
-          border: '2px solid #C59B27',
+          border: '1.5px solid #C5A044',
           boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
         }}
       >
-        {/* Borde dorado doble interior */}
         <div
           style={{
-            border: '1.5px solid rgba(153, 122, 21, 0.65)',
-            borderRadius: '11px',
-            padding: '24px 20px',
-            position: 'relative',
+            border: '1px solid rgba(153, 122, 21, 0.55)',
+            borderRadius: '10px',
+            padding: '26px 20px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -553,15 +413,16 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             gap: '14px',
           }}
         >
-          {/* Sello de lacre bordó con inicial */}
+          {/* Sello de lacre en relieve */}
           <div
             style={{
-              width: '66px',
-              height: '66px',
+              width: '54px',
+              height: '54px',
               borderRadius: '999px',
-              background: 'radial-gradient(circle at 35% 30%, #A92222 0%, #7F1D1D 60%, #581111 100%)',
-              border: '2px solid #5B1212',
-              boxShadow: '0 4px 12px rgba(91, 18, 18, 0.45), inset 0 0 0 4px rgba(212, 175, 55, 0.35)',
+              background:
+                'radial-gradient(circle at 32% 28%, #9E2424 0%, #7F1D1D 58%, #4F0F0F 100%)',
+              border: '1.5px solid #B8860B',
+              boxShadow: '0 4px 12px rgba(91, 18, 18, 0.4)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -570,82 +431,117 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             <span
               style={{
                 fontFamily: hpTheme.fonts.heading,
-                fontSize: '1.85rem',
+                fontSize: '1.5rem',
                 fontWeight: 700,
                 color: '#F3E5AB',
-                textShadow: '0 1px 2px rgba(0,0,0,0.45)',
               }}
             >
               {inicial}
             </span>
           </div>
 
-          {/* Título de la carta */}
           <div>
             <p
               style={{
-                fontSize: '0.7rem',
-                letterSpacing: '0.2em',
-                textTransform: 'uppercase',
+                fontFamily: hpTheme.fonts.heading,
+                fontSize: '0.72rem',
+                letterSpacing: '0.26em',
                 color: '#7A5922',
-                fontWeight: 700,
+                fontWeight: 600,
               }}
             >
-              Colegio de Magia y Celebración · Invitación Oficial
+              MIS 15 AÑOS
             </p>
             <h3
               style={{
-                fontFamily: hpTheme.fonts.heading,
-                fontSize: '1.55rem',
-                color: '#3B2314',
+                fontFamily: "'Great Vibes', 'Cormorant Garamond', Georgia, serif",
+                fontSize: '3.1rem',
+                fontWeight: 400,
+                color: '#4A1818',
+                lineHeight: 1.08,
                 marginTop: '4px',
-                lineHeight: 1.2,
               }}
             >
-              Mis 15 Años · {evento?.nombre_quinceanera || 'Sofía'}
+              {quinceanera}
             </h3>
           </div>
 
-          <div
+          <p
             style={{
-              width: '90px',
-              height: '1px',
-              background: 'linear-gradient(90deg, transparent, #997A15, transparent)',
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              fontSize: '1.12rem',
+              fontStyle: 'italic',
+              color: '#3B2718',
+              maxWidth: '380px',
             }}
-          />
+          >
+            &ldquo;Con gran alegría te invitamos a compartir una noche mágica.&rdquo;
+          </p>
 
-          {/* Destinatario y Casa */}
-          <div>
-            <p
+          {familiaSeleccionada && (
+            <div
               style={{
-                fontFamily: hpTheme.fonts.heading,
-                fontSize: '1.08rem',
-                color: '#5B1A1A',
-                fontWeight: 700,
+                width: '100%',
+                maxWidth: '440px',
+                backgroundColor: 'rgba(153, 122, 21, 0.1)',
+                border: '1px solid rgba(153, 122, 21, 0.42)',
+                borderRadius: '10px',
+                padding: '12px 14px',
               }}
             >
-              Para: {infoFamilia.nombreFamilia}
-            </p>
-            {familiaSeleccionada && (
-              <p style={{ fontSize: '0.78rem', color: '#6E4E2E', marginTop: '3px' }}>
-                Casa / Mesa asignada: <strong>{infoFamilia.nombreMesa}</strong> ·{' '}
-                {infoFamilia.totalInvitados} invitado(s)
+              <p
+                style={{
+                  fontFamily: hpTheme.fonts.heading,
+                  fontSize: '0.92rem',
+                  color: '#5B1A1A',
+                  fontWeight: 700,
+                }}
+              >
+                PARA: {familiaSeleccionada.nombre}
               </p>
-            )}
-          </div>
+              <p
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontFamily: hpTheme.fonts.heading,
+                  fontSize: '0.82rem',
+                  color: '#6E510F',
+                  marginTop: '5px',
+                  fontWeight: 600,
+                }}
+              >
+                {esGranComedor ? <Crown size={14} /> : <Shield size={14} />}
+                Casa asignada: {mesaAsignada ? mesaAsignada.nombre : 'A definir en recepción'}
+              </p>
+              {totalInvitados > 0 && (
+                <p
+                  style={{
+                    fontFamily: "'Cormorant Garamond', Georgia, serif",
+                    fontSize: '0.92rem',
+                    fontStyle: 'italic',
+                    color: '#7A5922',
+                    marginTop: '4px',
+                  }}
+                >
+                  Pase personal e intransferible · Válido para {totalInvitados}{' '}
+                  {totalInvitados === 1 ? 'persona' : 'personas'}
+                </p>
+              )}
+            </div>
+          )}
 
-          {/* Datos del evento destacados */}
+          {/* Datos del evento */}
           <div
             style={{
               width: '100%',
-              maxWidth: '480px',
-              backgroundColor: 'rgba(153, 122, 21, 0.1)',
-              border: '1px solid rgba(153, 122, 21, 0.35)',
-              borderRadius: '10px',
-              padding: '12px 14px',
+              maxWidth: '460px',
+              borderTop: '1px solid rgba(153, 122, 21, 0.35)',
+              borderBottom: '1px solid rgba(153, 122, 21, 0.35)',
+              padding: '12px 4px',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: '8px',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+              gap: '9px',
               textAlign: 'left',
               fontSize: '0.82rem',
               color: '#3B2718',
@@ -663,10 +559,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <MapPin size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />
-              <span>
-                {evento?.salon || 'El Gran Comedor'}
-                {evento?.direccion ? ` · ${evento.direccion}` : ''}
-              </span>
+              <span>{evento?.salon || 'El Gran Comedor'}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <Sparkles size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />
@@ -674,83 +567,18 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             </div>
           </div>
 
-          {/* Bloque de QR local scaneable sin internet */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '14px 16px',
-              backgroundColor: 'rgba(255, 253, 247, 0.85)',
-              border: '1.5px solid rgba(153, 122, 21, 0.55)',
-              borderRadius: '12px',
-              maxWidth: '300px',
-              width: '100%',
-            }}
-          >
-            <span
-              style={{
-                fontSize: '0.68rem',
-                letterSpacing: '0.14em',
-                textTransform: 'uppercase',
-                color: '#7A5922',
-                fontWeight: 700,
-              }}
-            >
-              Pase Mágico · Código QR
-            </span>
-
-            <div
-              ref={qrContainerRef}
-              style={{
-                padding: '6px',
-                backgroundColor: '#FFFDF7',
-                borderRadius: '8px',
-                border: '1px solid rgba(153, 122, 21, 0.35)',
-                display: 'inline-flex',
-              }}
-            >
-              <QRCodeCanvas
-                value={qrUrl}
-                size={176}
-                bgColor="#FFFDF7"
-                fgColor="#2B1D12"
-                level="M"
-                includeMargin={true}
-              />
-            </div>
-
-            <p
-              style={{
-                fontSize: '0.73rem',
-                fontStyle: 'italic',
-                fontWeight: 500,
-                color: '#7A5922',
-                lineHeight: 1.4,
-                marginTop: '2px',
-              }}
-            >
-              {leyendaPase}
-            </p>
-
-            <p style={{ fontSize: '0.68rem', color: '#8A6B3A', lineHeight: 1.35 }}>
-              Escaneá el QR con tu celular para abrir tu Pase Mágico
-            </p>
-          </div>
-
-          {/* Vista previa del mensaje exacto que se enviará */}
+          {/* Vista previa del mensaje para WhatsApp */}
           <div
             style={{
               width: '100%',
-              maxWidth: '520px',
+              maxWidth: '500px',
               backgroundColor: 'rgba(255, 250, 240, 0.55)',
               border: '1px dashed rgba(122, 89, 34, 0.4)',
               borderRadius: '10px',
               padding: '12px 14px',
               textAlign: 'left',
               whiteSpace: 'pre-wrap',
-              fontSize: '0.84rem',
+              fontSize: '0.82rem',
               lineHeight: 1.55,
               color: '#332215',
             }}
@@ -760,56 +588,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
         </div>
       </section>
 
-      {/* Botones de experiencia Sombrero Seleccionador + Descarga QR */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '10px',
-        }}
-      >
-        <button
-          onClick={iniciarRevelacionSombrero}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            background: `linear-gradient(135deg, ${hpTheme.colors.gryffindor.main}, #4B1D52)`,
-            color: hpTheme.colors.goldLight,
-            border: `1px solid ${hpTheme.colors.gold}`,
-            borderRadius: '12px',
-            padding: '12px 16px',
-            fontWeight: 700,
-            fontSize: '0.88rem',
-          }}
-        >
-          <Wand2 size={18} />
-          Probar revelación de Casa
-        </button>
-
-        <button
-          onClick={handleDescargarTarjetaQR}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            backgroundColor: hpTheme.colors.bgCard,
-            color: hpTheme.colors.goldLight,
-            border: `1px solid ${hpTheme.colors.gold}`,
-            borderRadius: '12px',
-            padding: '12px 16px',
-            fontWeight: 700,
-            fontSize: '0.88rem',
-          }}
-        >
-          {descargado ? <Check size={18} /> : <Download size={18} />}
-          {descargado ? '¡Tarjeta QR descargada!' : 'Descargar tarjeta (QR)'}
-        </button>
-      </div>
-
-      {/* Dos botones principales: WhatsApp + Copiar */}
+      {/* Botones principales: Enviar por WhatsApp + Copiar mensaje */}
       <div
         style={{
           display: 'grid',
@@ -853,243 +632,10 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             fontSize: '0.92rem',
           }}
         >
-          {copiado ? <Check size={18} /> : <Copy size={18} />}
-          {copiado ? '¡Mensaje copiado!' : 'Copiar mensaje'}
+          {copiadoMensaje ? <Check size={18} /> : <Copy size={18} />}
+          {copiadoMensaje ? '¡Mensaje copiado!' : 'Copiar mensaje'}
         </button>
       </div>
-
-      {/* Modal Animado: El Sombrero Seleccionador */}
-      {modalSombrero && (
-        <div
-          onClick={cerrarModalSombrero}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(6, 10, 22, 0.86)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            zIndex: 60,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              borderRadius: '18px',
-              padding: '24px 20px',
-              background:
-                faseSombrero === 'revelado'
-                  ? casaVisual.solidBg
-                  : `radial-gradient(circle at top, #282342 0%, ${hpTheme.colors.bgCard} 75%)`,
-              border: `2px solid ${
-                faseSombrero === 'revelado' ? casaVisual.border : hpTheme.colors.gold
-              }`,
-              textAlign: 'center',
-              position: 'relative',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '14px',
-              animation:
-                faseSombrero === 'revelado'
-                  ? 'hpRevealPop 0.45s ease-out, hpGlowPulse 2.4s ease-in-out infinite'
-                  : 'hpRevealPop 0.25s ease-out',
-            }}
-          >
-            <button
-              type="button"
-              onClick={cerrarModalSombrero}
-              aria-label="Cerrar revelación"
-              style={{
-                position: 'absolute',
-                top: '12px',
-                right: '12px',
-                background: 'rgba(15, 23, 42, 0.55)',
-                border: `1px solid ${hpTheme.colors.borderGold}`,
-                borderRadius: '999px',
-                color: hpTheme.colors.textSecondary,
-                width: '32px',
-                height: '32px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <X size={16} />
-            </button>
-
-            <span
-              style={{
-                fontSize: '0.72rem',
-                letterSpacing: '0.18em',
-                textTransform: 'uppercase',
-                color: hpTheme.colors.goldLight,
-                fontWeight: 700,
-              }}
-            >
-              El Sombrero Seleccionador
-            </span>
-
-            {faseSombrero === 'pensando' ? (
-              <div
-                style={{
-                  padding: '24px 10px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '14px',
-                }}
-              >
-                <div
-                  style={{
-                    width: '76px',
-                    height: '76px',
-                    borderRadius: '999px',
-                    backgroundColor: 'rgba(212, 175, 55, 0.14)',
-                    border: `2px solid ${hpTheme.colors.gold}`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: hpTheme.colors.gold,
-                    animation: 'hpHatFloat 0.9s ease-in-out infinite',
-                  }}
-                >
-                  <Wand2 size={34} />
-                </div>
-                <p
-                  style={{
-                    fontFamily: hpTheme.fonts.heading,
-                    fontSize: '1.15rem',
-                    color: hpTheme.colors.goldLight,
-                  }}
-                >
-                  &ldquo;Mmm... difícil, muy difícil...&rdquo;
-                </p>
-                <p style={{ fontSize: '0.84rem', color: hpTheme.colors.textSecondary }}>
-                  Eligiendo la Casa ideal para <strong>{infoFamilia.nombreFamilia}</strong>...
-                </p>
-              </div>
-            ) : (
-              <>
-                <div
-                  style={{
-                    width: '78px',
-                    height: '78px',
-                    borderRadius: '999px',
-                    backgroundColor: casaVisual.bg,
-                    border: `2px solid ${casaVisual.border}`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: casaVisual.text,
-                    boxShadow: `0 0 24px ${casaVisual.border}55`,
-                  }}
-                >
-                  {esGranComedor ? <Crown size={36} /> : <Shield size={36} />}
-                </div>
-
-                <div>
-                  <p style={{ fontSize: '0.84rem', color: hpTheme.colors.textSecondary }}>
-                    {infoFamilia.nombreFamilia} pertenece a:
-                  </p>
-                  <h3
-                    style={{
-                      fontFamily: hpTheme.fonts.heading,
-                      fontSize: '1.85rem',
-                      color: casaVisual.text,
-                      marginTop: '4px',
-                      letterSpacing: '0.04em',
-                    }}
-                  >
-                    ¡{infoFamilia.nombreMesa}!
-                  </h3>
-                  <p
-                    style={{
-                      fontSize: '0.8rem',
-                      color: hpTheme.colors.goldLight,
-                      fontStyle: 'italic',
-                      marginTop: '4px',
-                    }}
-                  >
-                    {mesaAsignada ? casaVisual.lema : 'Asigná una mesa en la pestaña Mesas'}
-                  </p>
-                </div>
-
-                {/* Cantidad de lugares confirmados */}
-                <div
-                  style={{
-                    width: '100%',
-                    backgroundColor: 'rgba(15, 23, 42, 0.68)',
-                    border: `1px solid ${casaVisual.border}`,
-                    borderRadius: '12px',
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '10px',
-                  }}
-                >
-                  <Users size={18} color={casaVisual.text} />
-                  <div style={{ textAlign: 'left' }}>
-                    <p style={{ fontSize: '0.9rem', fontWeight: 700, color: hpTheme.colors.textPrimary }}>
-                      {familiaSeleccionada
-                        ? `${infoFamilia.confirmados} de ${infoFamilia.totalInvitados} lugar(es) confirmado(s)`
-                        : 'Vista previa general'}
-                    </p>
-                    <p style={{ fontSize: '0.74rem', color: hpTheme.colors.textMuted }}>
-                      Mis 15 · {evento?.nombre_quinceanera || 'Sofía'} · {evento?.salon || 'El Gran Comedor'}
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '8px', width: '100%', marginTop: '4px' }}>
-                  <button
-                    type="button"
-                    onClick={iniciarRevelacionSombrero}
-                    style={{
-                      flex: 1,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                      color: hpTheme.colors.goldLight,
-                      border: `1px solid ${hpTheme.colors.borderGold}`,
-                      borderRadius: '10px',
-                      padding: '10px',
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <RotateCcw size={14} />
-                    Repetir
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cerrarModalSombrero}
-                    style={{
-                      flex: 1,
-                      backgroundColor: hpTheme.colors.gold,
-                      color: hpTheme.colors.bgPrimary,
-                      border: 'none',
-                      borderRadius: '10px',
-                      padding: '10px',
-                      fontSize: '0.85rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    ¡Genial!
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Modal Editar Mensaje Base */}
       {modalMensaje && (
@@ -1187,6 +733,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
 
               <button
                 type="submit"
+                disabled={guardando}
                 style={{
                   backgroundColor: hpTheme.colors.gold,
                   color: hpTheme.colors.bgPrimary,
@@ -1287,7 +834,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '4px' }}>
-                Salón
+                Salón / Lugar
               </label>
               <input
                 type="text"
@@ -1300,7 +847,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '4px' }}>
-                Dirección
+                Dirección (opcional)
               </label>
               <input
                 type="text"
@@ -1312,7 +859,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '4px' }}>
-                Dress code
+                Código de vestimenta
               </label>
               <input
                 type="text"
@@ -1338,6 +885,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
 
             <button
               type="submit"
+              disabled={guardando}
               style={{
                 backgroundColor: hpTheme.colors.gold,
                 color: hpTheme.colors.bgPrimary,

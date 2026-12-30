@@ -21,18 +21,24 @@ export {
   saveSesionEvento,
 };
 
-export const MENSAJE_BASE_DEFAULT = `✨ ¡Carta de Admisión a los 15 de {quinceanera}! ✨
+export const MENSAJE_BASE_DEFAULT = `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
 
 Querida {familia}:
-Tenemos el placer de informarles que han sido invitados a celebrar una noche mágica e inolvidable.
+Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
 
 📅 Fecha: {fecha}
 🕘 Hora: {hora} hs
 🏰 Lugar: {salon}
-📍 Dirección: {direccion}
 👗 Dress code: {dress_code}
 
-Por favor, confírmennos su asistencia respondiendo este mensaje. ¡Los esperamos con mucha ilusión! 🪄⚡`;
+💌 Abrí tu carta personalizada y confirmá tu asistencia en este enlace privado:
+{link}`;
+
+export const construirLinkInvitacion = (familiaId) => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  if (!familiaId) return origin;
+  return `${origin}/invitacion/${familiaId}`;
+};
 
 const normalizarEvento = (row) => {
   if (!row) return null;
@@ -274,13 +280,21 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
 
   const nombreFamilia = familia?.nombre || 'Familia / Invitado';
   const fechaFormateada = formatearFechaLarga(evento?.fecha);
+  const linkPrivado = familia?.id ? construirLinkInvitacion(familia.id) : '';
 
-  return plantilla
+  let resultado = plantilla
     .replaceAll('{familia}', nombreFamilia)
-    .replaceAll('{quinceanera}', evento?.nombre_quinceanera || 'Sofía')
+    .replaceAll('{quinceanera}', evento?.nombre_quinceanera || 'Fiorella')
     .replaceAll('{fecha}', fechaFormateada)
     .replaceAll('{hora}', evento?.hora || '21:00')
     .replaceAll('{salon}', evento?.salon || 'El Gran Comedor')
     .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'A confirmar')
-    .replaceAll('{dress_code}', evento?.dress_code || 'Elegante');
+    .replaceAll('{dress_code}', evento?.dress_code || 'Elegante')
+    .replaceAll('{link}', linkPrivado || '(enlace disponible al seleccionar una familia)');
+
+  if (linkPrivado && !plantilla.includes('{link}')) {
+    resultado = `${resultado.trim()}\n\n💌 Abrí tu invitación aquí:\n${linkPrivado}`;
+  }
+
+  return resultado;
 };

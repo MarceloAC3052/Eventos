@@ -18,6 +18,7 @@ import {
   Activity,
   Loader2,
   RefreshCw,
+  Printer,
 } from 'lucide-react';
 import { hpTheme } from './theme/harryPotterTheme';
 import { supabase } from './lib/supabase';
@@ -37,8 +38,9 @@ import { getActividadReciente } from './services/actividadService';
 
 import Onboarding from './components/Onboarding';
 import InstallAppButton from './components/InstallAppButton';
-import PaseMagicoView from './components/PaseMagicoView';
+import InvitacionPublicaView from './components/InvitacionPublicaView';
 import InvitadosPage from './pages/InvitadosPage';
+import ListaPuertaPage from './pages/ListaPuertaPage';
 import MesasPage from './pages/MesasPage';
 import PagosPage from './pages/PagosPage';
 import InsumosPage from './pages/InsumosPage';
@@ -75,22 +77,11 @@ const formatFechaHoraCorta = (iso) => {
 };
 
 function App() {
-  // 1. Vista pública de Pase Mágico (?pase=1): no pide Onboarding ni muestra barra inferior
-  const [pasePublico] = useState(() => {
+  // 1. Vista pública de invitación por enlace privado (/invitacion/:id)
+  const [invitacionFamiliaId] = useState(() => {
     if (typeof window === 'undefined') return null;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('pase') !== '1') return null;
-    return {
-      quince: params.get('quince') || '',
-      familia: params.get('familia') || 'Invitación General',
-      casa: params.get('casa') || 'A definir en recepción',
-      cant: Number(params.get('cant') || 0),
-      fecha: params.get('fecha') || '',
-      hora: params.get('hora') || '',
-      salon: params.get('salon') || '',
-      direccion: params.get('direccion') || '',
-      dressCode: params.get('dressCode') || '',
-    };
+    const match = window.location.pathname.match(/^\/invitacion\/([^/]+)\/?$/i);
+    return match ? decodeURIComponent(match[1]) : null;
   });
 
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -131,7 +122,7 @@ function App() {
 
   const cargarTodo = useCallback(
     async ({ silencioso = false } = {}) => {
-      if (pasePublico) return;
+      if (invitacionFamiliaId) return;
       const eventoId = getActiveEventoId();
       if (!eventoId) {
         setData({
@@ -188,12 +179,12 @@ function App() {
         setSincronizando(false);
       }
     },
-    [pasePublico]
+    [invitacionFamiliaId]
   );
 
   // Carga inicial cuando cambia el evento activo
   useEffect(() => {
-    if (pasePublico || !perfil || !activeEventoId) return undefined;
+    if (invitacionFamiliaId || !perfil || !activeEventoId) return undefined;
     let cancelado = false;
     Promise.resolve().then(() => {
       if (!cancelado) {
@@ -203,11 +194,11 @@ function App() {
     return () => {
       cancelado = true;
     };
-  }, [pasePublico, perfil, activeEventoId, cargarTodo]);
+  }, [invitacionFamiliaId, perfil, activeEventoId, cargarTodo]);
 
   // Suscripción en tiempo real a cambios de cualquier familiar en Supabase
   useEffect(() => {
-    if (pasePublico || !activeEventoId) return undefined;
+    if (invitacionFamiliaId || !activeEventoId) return undefined;
 
     const tablasConEventoId = [
       'mesas',
@@ -259,7 +250,7 @@ function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       supabase.removeChannel(channel);
     };
-  }, [pasePublico, activeEventoId, cargarTodo]);
+  }, [invitacionFamiliaId, activeEventoId, cargarTodo]);
 
   const handleDataChange = useCallback(async () => {
     await cargarTodo({ silencioso: true });
@@ -323,9 +314,9 @@ function App() {
     return diff > 0 ? diff : 0;
   }, [data.evento, hoyBase]);
 
-  // Si la URL incluye ?pase=1, mostrar directamente el Pase Mágico
-  if (pasePublico) {
-    return <PaseMagicoView pase={pasePublico} />;
+  // Si la URL es /invitacion/:id, mostrar directamente la carta privada desde Supabase
+  if (invitacionFamiliaId) {
+    return <InvitacionPublicaView familiaId={invitacionFamiliaId} />;
   }
 
   // Si todavía no hay perfil o evento activo en sesión, mostrar Onboarding
@@ -556,24 +547,45 @@ function App() {
                     {data.evento?.fecha || 'A confirmar'} · {data.evento?.hora || '21:00'} hs
                   </span>
                 </div>
-                <button
-                  onClick={() => setActiveTab('tarjeta')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    backgroundColor: 'rgba(212, 175, 55, 0.16)',
-                    color: hpTheme.colors.goldLight,
-                    border: `1px solid ${hpTheme.colors.borderGold}`,
-                    borderRadius: '9px',
-                    padding: '6px 11px',
-                    fontSize: '0.76rem',
-                    fontWeight: 600,
-                  }}
-                >
-                  <Mail size={14} />
-                  Tarjeta QR &amp; Casa
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button
+                    onClick={() => setActiveTab('puerta')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                      color: hpTheme.colors.goldLight,
+                      border: `1px solid ${hpTheme.colors.borderGold}`,
+                      borderRadius: '9px',
+                      padding: '6px 11px',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <Printer size={14} />
+                    Lista de puerta
+                  </button>
+
+                  <button
+                    onClick={() => setActiveTab('tarjeta')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                      color: hpTheme.colors.goldLight,
+                      border: `1px solid ${hpTheme.colors.borderGold}`,
+                      borderRadius: '9px',
+                      padding: '6px 11px',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <Mail size={14} />
+                    Tarjeta &amp; Enlaces
+                  </button>
+                </div>
               </div>
             </section>
 
@@ -836,6 +848,16 @@ function App() {
             mesas={data.mesas}
             evento={data.evento}
             onDataChange={handleDataChange}
+            onAbrirListaPuerta={() => setActiveTab('puerta')}
+          />
+        )}
+        {activeTab === 'puerta' && (
+          <ListaPuertaPage
+            familias={data.familias}
+            mesas={data.mesas}
+            evento={data.evento}
+            onDataChange={handleDataChange}
+            onVolver={() => setActiveTab('invitados')}
           />
         )}
         {activeTab === 'mesas' && (

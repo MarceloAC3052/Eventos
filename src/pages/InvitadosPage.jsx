@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Plus,
   Search,
@@ -28,7 +27,6 @@ import {
 } from '../services/mesasService';
 import {
   construirMensajeInvitacion,
-  formatearFechaLarga,
   getActiveEventoId,
 } from '../services/eventoService';
 
@@ -319,6 +317,7 @@ export default function InvitadosPage({
   mesas: mesasProp = [],
   evento = null,
   onDataChange,
+  onAbrirListaPuerta,
 }) {
   const [filtro, setFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
@@ -488,9 +487,12 @@ export default function InvitadosPage({
 
   const handleWhatsApp = (familia) => {
     const numero = (familia.telefono_whatsapp || '').replace(/\D/g, '');
-    if (!numero) return;
     const mensaje = construirMensajeInvitacion(evento, familia);
-    window.open(`https://wa.me/549${numero}?text=${encodeURIComponent(mensaje)}`, '_blank');
+    const encoded = encodeURIComponent(mensaje);
+    const url = numero
+      ? `https://wa.me/549${numero}?text=${encoded}`
+      : `https://wa.me/?text=${encoded}`;
+    window.open(url, '_blank');
   };
 
   const handleCambiarMesaRapido = async (familia, nuevaMesaId) => {
@@ -517,38 +519,6 @@ export default function InvitadosPage({
       });
       window.alert(err?.message || 'No se pudo cambiar la mesa en Supabase.');
     }
-  };
-
-  // Lista ordenada alfabéticamente por apellido/familia para impresión en puerta (excluye "No asiste")
-  const familiasParaImprimir = useMemo(() => {
-    const normalizarClave = (texto = '') =>
-      texto
-        .trim()
-        .replace(/^familia\s+/i, '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-
-    return [...familias]
-      .filter((f) => f.estado !== 'no_asiste')
-      .sort((a, b) => normalizarClave(a.nombre).localeCompare(normalizarClave(b.nombre), 'es'));
-  }, [familias]);
-
-  const totalesImpresion = useMemo(() => {
-    const personasLista = familiasParaImprimir.reduce((acc, f) => acc + f.invitados.length, 0);
-    const personasConfirmadas = familiasParaImprimir.reduce(
-      (acc, f) => acc + f.invitados.filter((i) => i.confirmado).length,
-      0
-    );
-    return {
-      familias: familiasParaImprimir.length,
-      personasLista,
-      personasConfirmadas,
-    };
-  }, [familiasParaImprimir]);
-
-  const handleImprimirLista = () => {
-    window.print();
   };
 
   const cardStyle = {
@@ -583,26 +553,28 @@ export default function InvitadosPage({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleImprimirLista}
-            title="Imprimir lista de ingreso en A4"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: hpTheme.colors.bgCard,
-              color: hpTheme.colors.goldLight,
-              border: `1px solid ${hpTheme.colors.borderGold}`,
-              borderRadius: '10px',
-              padding: '10px 13px',
-              fontWeight: 600,
-              fontSize: '0.84rem',
-            }}
-          >
-            <Printer size={16} color={hpTheme.colors.gold} />
-            Imprimir lista
-          </button>
+          {onAbrirListaPuerta && (
+            <button
+              type="button"
+              onClick={onAbrirListaPuerta}
+              title="Abrir lista de puerta imprimible en A4"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: hpTheme.colors.bgCard,
+                color: hpTheme.colors.goldLight,
+                border: `1px solid ${hpTheme.colors.borderGold}`,
+                borderRadius: '10px',
+                padding: '10px 13px',
+                fontWeight: 600,
+                fontSize: '0.84rem',
+              }}
+            >
+              <Printer size={16} color={hpTheme.colors.gold} />
+              Lista de puerta
+            </button>
+          )}
 
           <button
             onClick={abrirModalNueva}
@@ -768,22 +740,20 @@ export default function InvitadosPage({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {familia.telefono_whatsapp && (
-                      <button
-                        onClick={() => handleWhatsApp(familia)}
-                        title="Enviar WhatsApp"
-                        style={{
-                          backgroundColor: hpTheme.colors.slytherin.bg,
-                          color: hpTheme.colors.slytherin.text,
-                          border: `1px solid ${hpTheme.colors.slytherin.light}`,
-                          borderRadius: '8px',
-                          padding: '6px',
-                          display: 'flex',
-                        }}
-                      >
-                        <MessageCircle size={15} />
-                      </button>
-                    )}
+                    <button
+                      onClick={() => handleWhatsApp(familia)}
+                      title="Enviar invitación con enlace privado por WhatsApp"
+                      style={{
+                        backgroundColor: hpTheme.colors.slytherin.bg,
+                        color: hpTheme.colors.slytherin.text,
+                        border: `1px solid ${hpTheme.colors.slytherin.light}`,
+                        borderRadius: '8px',
+                        padding: '6px',
+                        display: 'flex',
+                      }}
+                    >
+                      <MessageCircle size={15} />
+                    </button>
 
                     <button
                       onClick={() => abrirModalEditar(familia)}
@@ -940,183 +910,6 @@ export default function InvitadosPage({
         cardStyle={cardStyle}
         inputStyle={inputStyle}
       />
-
-      {/* Hoja A4 limpia para impresión en puerta (oculta en pantalla) */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <div className="print-only-sheet">
-            <div
-              style={{
-                borderBottom: '2px solid #111111',
-                paddingBottom: '10px',
-                marginBottom: '14px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-end',
-                gap: '12px',
-              }}
-            >
-              <div>
-                <h1 style={{ fontSize: '18pt', fontWeight: 700, color: '#111111', margin: 0 }}>
-                  Lista de Ingreso — Mis 15 de {evento?.nombre_quinceanera || 'Quinceañera'}
-                </h1>
-                <p style={{ fontSize: '10pt', color: '#333333', marginTop: '4px' }}>
-                  Fecha:{' '}
-                  <strong style={{ textTransform: 'capitalize' }}>
-                    {formatearFechaLarga(evento?.fecha)}
-                  </strong>
-                  {evento?.hora ? ` (${evento.hora} hs)` : ''} · Salón:{' '}
-                  <strong>{evento?.salon || 'A confirmar'}</strong>
-                </p>
-              </div>
-              <div style={{ textAlign: 'right', fontSize: '9.5pt', color: '#222222', whiteSpace: 'nowrap' }}>
-                <div>
-                  <strong>{totalesImpresion.familias}</strong> familias / grupos
-                </div>
-                <div>
-                  <strong>{totalesImpresion.personasLista}</strong> personas en lista
-                </div>
-              </div>
-            </div>
-
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '10pt',
-                color: '#111111',
-              }}
-            >
-              <thead>
-                <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1.5px solid #111111' }}>
-                  <th style={{ textAlign: 'left', padding: '8px 6px', width: '46%' }}>
-                    Familia / Invitado
-                  </th>
-                  <th style={{ textAlign: 'left', padding: '8px 6px', width: '24%' }}>
-                    Mesa / Casa
-                  </th>
-                  <th style={{ textAlign: 'center', padding: '8px 6px', width: '13%' }}>
-                    Cant. (Lugares)
-                  </th>
-                  <th style={{ textAlign: 'center', padding: '8px 6px', width: '17%' }}>
-                    Ingreso
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {familiasParaImprimir.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} style={{ padding: '16px', textAlign: 'center', color: '#555555' }}>
-                      No hay invitados cargados para imprimir.
-                    </td>
-                  </tr>
-                ) : (
-                  familiasParaImprimir.map((fam) => {
-                    const mesaNombre =
-                      mesas.find((m) => m.id === fam.mesa_id)?.nombre || 'Sin asignar';
-                    const totalFam = fam.invitados.length;
-                    const confFam = fam.invitados.filter((i) => i.confirmado).length;
-
-                    return (
-                      <tr key={fam.id} style={{ borderBottom: '1px solid #CBD5E1' }}>
-                        <td style={{ padding: '8px 6px', verticalAlign: 'top' }}>
-                          <div style={{ fontWeight: 700, fontSize: '10.5pt', color: '#111111' }}>
-                            {fam.nombre}
-                            {fam.estado === 'pendiente' && (
-                              <span style={{ fontWeight: 400, fontSize: '8.5pt', color: '#555555' }}>
-                                {' '}
-                                (Pendiente)
-                              </span>
-                            )}
-                          </div>
-                          {fam.invitados.length > 0 && (
-                            <div style={{ fontSize: '8.8pt', color: '#333333', marginTop: '3px', lineHeight: 1.35 }}>
-                              {fam.invitados
-                                .map((inv) => {
-                                  const extraMenu =
-                                    inv.tipo_menu && inv.tipo_menu !== 'normal'
-                                      ? ` (${MENU_LABELS[inv.tipo_menu] || inv.tipo_menu})`
-                                      : '';
-                                  return `${inv.nombre}${extraMenu}`;
-                                })
-                                .join(' · ')}
-                            </div>
-                          )}
-                        </td>
-
-                        <td style={{ padding: '8px 6px', verticalAlign: 'top', fontWeight: 600 }}>
-                          {mesaNombre}
-                        </td>
-
-                        <td style={{ padding: '8px 6px', verticalAlign: 'top', textAlign: 'center' }}>
-                          <div style={{ fontWeight: 700 }}>{totalFam}</div>
-                          {confFam !== totalFam && (
-                            <div style={{ fontSize: '8pt', color: '#555555' }}>
-                              ({confFam} conf.)
-                            </div>
-                          )}
-                        </td>
-
-                        <td
-                          style={{
-                            padding: '8px 6px',
-                            verticalAlign: 'middle',
-                            textAlign: 'center',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              width: '14px',
-                              height: '14px',
-                              border: '1.5px solid #111111',
-                              verticalAlign: 'middle',
-                              marginRight: '6px',
-                            }}
-                          />
-                          <span style={{ fontSize: '9pt', color: '#333333' }}>
-                            ____ / {totalFam}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-
-            <div
-              style={{
-                marginTop: '18px',
-                paddingTop: '10px',
-                borderTop: '1.5px solid #111111',
-                fontSize: '10pt',
-                color: '#111111',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <span>
-                  Total general de personas confirmadas:{' '}
-                  <strong>{totalesImpresion.personasConfirmadas}</strong>
-                </span>
-                <span>
-                  Total lugares en lista: <strong>{totalesImpresion.personasLista}</strong>
-                </span>
-              </div>
-
-              <div>
-                <p style={{ fontWeight: 700, fontSize: '9.5pt', marginBottom: '8px' }}>
-                  Observaciones de puerta:
-                </p>
-                <div style={{ borderBottom: '1px solid #94A3B8', height: '22px' }} />
-                <div style={{ borderBottom: '1px solid #94A3B8', height: '22px' }} />
-                <div style={{ borderBottom: '1px solid #94A3B8', height: '22px' }} />
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
     </div>
   );
 }

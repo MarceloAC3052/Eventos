@@ -10,7 +10,7 @@ export const cargarDatosDePrueba = async (eventoIdExistente = null) => {
   let eventoId = eventoIdExistente || getActiveEventoId();
 
   if (!eventoId) {
-    savePerfil({ nombre: 'Organizador', rol: 'Papá' });
+    savePerfil({ nombre: 'Organizador', rol: 'Organizador' });
     const evento = await crearEventoEnSupabase({
       nombre_quinceanera: 'Sofía',
       fecha: '2027-05-15',

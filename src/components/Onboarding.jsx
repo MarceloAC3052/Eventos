@@ -18,13 +18,14 @@ import {
 import { crearMesasBaseSiVacio } from '../services/mesasService';
 import InstallAppButton from './InstallAppButton';
 
-const ROLES = ['Papá', 'Mamá', 'Abuelo', 'Abuela', 'Organizador'];
+const ROLES = ['Mamá', 'Abuelo', 'Abuela', 'Organizador', 'Otro'];
 
 export default function Onboarding({ onComplete }) {
   const [modo, setModo] = useState('crear'); // 'crear' | 'unirme'
 
   const [tuNombre, setTuNombre] = useState('');
-  const [rol, setRol] = useState('Papá');
+  const [rol, setRol] = useState('Mamá');
+  const [rolOtro, setRolOtro] = useState('');
 
   // Campos para Crear evento nuevo
   const [nombreQuinceanera, setNombreQuinceanera] = useState('');
@@ -58,9 +59,11 @@ export default function Onboarding({ onComplete }) {
       return;
     }
 
+    const rolFinal = rol === 'Otro' && rolOtro.trim() ? rolOtro.trim() : rol;
+
     setCargando(true);
     try {
-      savePerfil({ nombre: tuNombre, rol });
+      savePerfil({ nombre: tuNombre, rol: rolFinal });
 
       if (modo === 'crear') {
         if (!nombreQuinceanera.trim() || !fecha) {
@@ -343,6 +346,16 @@ export default function Onboarding({ onComplete }) {
                 );
               })}
             </div>
+
+            {rol === 'Otro' && (
+              <input
+                type="text"
+                placeholder="Especificá tu rol (ej. Tío, Hermana, Madrina...)"
+                value={rolOtro}
+                onChange={(e) => setRolOtro(e.target.value)}
+                style={{ ...inputStyle, marginTop: '8px' }}
+              />
+            )}
           </div>
 
           {modo === 'crear' ? (

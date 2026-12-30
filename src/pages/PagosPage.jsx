@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getProveedoresConCuotas,
   crearProveedor,
   actualizarProveedor,
   eliminarProveedor,
@@ -33,7 +32,6 @@ import {
   toggleEstadoCuota,
   eliminarCuota,
 } from '../services/pagosService';
-import { getEvento } from '../services/eventoService';
 
 const RUBROS = {
   salon: { label: 'Salón', icon: Building2 },
@@ -53,8 +51,9 @@ const formatARS = (valor = 0) =>
     maximumFractionDigits: 0,
   }).format(valor);
 
-export default function PagosPage({ onDataChange }) {
+export default function PagosPage({ proveedores = [], evento = null, onDataChange }) {
   const [expandidoId, setExpandidoId] = useState(null);
+  const [guardando, setGuardando] = useState(false);
 
   // Modal Proveedor
   const [modalProveedor, setModalProveedor] = useState(false);
@@ -74,9 +73,6 @@ export default function PagosPage({ onDataChange }) {
   const [metodo, setMetodo] = useState('transferencia');
   const [yaPagada, setYaPagada] = useState(false);
   const [fechaPago, setFechaPago] = useState('');
-
-  const evento = getEvento();
-  const proveedores = getProveedoresConCuotas();
 
   const resumen = useMemo(() => {
     const presupuestoTotal = Number(evento?.presupuesto_total || 0);
@@ -111,9 +107,9 @@ export default function PagosPage({ onDataChange }) {
     setModalProveedor(true);
   };
 
-  const handleGuardarProveedor = (e) => {
+  const handleGuardarProveedor = async (e) => {
     e.preventDefault();
-    if (!nombreProveedor.trim()) return;
+    if (!nombreProveedor.trim() || guardando) return;
 
     const payload = {
       rubro,
@@ -124,27 +120,38 @@ export default function PagosPage({ onDataChange }) {
       notas: notasProv,
     };
 
-    if (provEditando) {
-      actualizarProveedor(provEditando.id, payload);
-    } else {
-      crearProveedor(payload);
-    }
+    setGuardando(true);
+    try {
+      if (provEditando) {
+        await actualizarProveedor(provEditando.id, payload);
+      } else {
+        await crearProveedor(payload);
+      }
 
-    setModalProveedor(false);
-    setProvEditando(null);
-    onDataChange();
+      setModalProveedor(false);
+      setProvEditando(null);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar el proveedor.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
-  const handleEliminarProveedor = (prov, e) => {
+  const handleEliminarProveedor = async (prov, e) => {
     e.stopPropagation();
     if (
       window.confirm(
         `¿Eliminar a "${prov.nombre_proveedor}" junto con todas sus cuotas registradas?`
       )
     ) {
-      eliminarProveedor(prov.id);
-      if (expandidoId === prov.id) setExpandidoId(null);
-      onDataChange();
+      try {
+        await eliminarProveedor(prov.id, prov.nombre_proveedor);
+        if (expandidoId === prov.id) setExpandidoId(null);
+        await onDataChange();
+      } catch (err) {
+        window.alert(err?.message || 'Error al eliminar el proveedor.');
+      }
     }
   };
 
@@ -181,32 +188,39 @@ export default function PagosPage({ onDataChange }) {
     setFechaPago(cuota.fecha_pago || hoy);
   };
 
-  const handleGuardarCuota = (e) => {
+  const handleGuardarCuota = async (e) => {
     e.preventDefault();
-    if (!modalCuotaProv || !Number(montoCuota)) return;
+    if (!modalCuotaProv || !Number(montoCuota) || guardando) return;
 
-    if (cuotaEditando) {
-      actualizarCuota(cuotaEditando.id, {
-        monto: Number(montoCuota),
-        fecha_vencimiento: fechaVencimiento,
-        fecha_pago: yaPagada ? fechaPago : null,
-        metodo,
-        pagado: yaPagada,
-      });
-    } else {
-      registrarCuota({
-        proveedor_id: modalCuotaProv.id,
-        monto: Number(montoCuota),
-        fecha_vencimiento: fechaVencimiento,
-        fecha_pago: yaPagada ? fechaPago : null,
-        metodo,
-        pagado: yaPagada,
-      });
+    setGuardando(true);
+    try {
+      if (cuotaEditando) {
+        await actualizarCuota(modalCuotaProv.id, cuotaEditando.id, {
+          monto: Number(montoCuota),
+          fecha_vencimiento: fechaVencimiento,
+          fecha_pago: yaPagada ? fechaPago : null,
+          metodo,
+          pagado: yaPagada,
+        });
+      } else {
+        await registrarCuota({
+          proveedor_id: modalCuotaProv.id,
+          monto: Number(montoCuota),
+          fecha_vencimiento: fechaVencimiento,
+          fecha_pago: yaPagada ? fechaPago : null,
+          metodo,
+          pagado: yaPagada,
+        });
+      }
+
+      setModalCuotaProv(null);
+      setCuotaEditando(null);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar la cuota.');
+    } finally {
+      setGuardando(false);
     }
-
-    setModalCuotaProv(null);
-    setCuotaEditando(null);
-    onDataChange();
   };
 
   const cardStyle = {
@@ -695,9 +709,13 @@ export default function PagosPage({ onDataChange }) {
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <button
-                                onClick={() => {
-                                  toggleEstadoCuota(cuota.id);
-                                  onDataChange();
+                                onClick={async () => {
+                                  try {
+                                    await toggleEstadoCuota(prov.id, cuota.id);
+                                    await onDataChange();
+                                  } catch (err) {
+                                    window.alert(err?.message || 'Error al actualizar cuota.');
+                                  }
                                 }}
                                 title={cuota.pagado ? 'Marcar como pendiente' : 'Marcar como pagada'}
                                 style={{
@@ -746,9 +764,13 @@ export default function PagosPage({ onDataChange }) {
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <button
-                                onClick={() => {
-                                  toggleEstadoCuota(cuota.id);
-                                  onDataChange();
+                                onClick={async () => {
+                                  try {
+                                    await toggleEstadoCuota(prov.id, cuota.id);
+                                    await onDataChange();
+                                  } catch (err) {
+                                    window.alert(err?.message || 'Error al actualizar cuota.');
+                                  }
                                 }}
                                 style={{
                                   backgroundColor: st.bg,
@@ -777,10 +799,14 @@ export default function PagosPage({ onDataChange }) {
                                 <Pencil size={13} />
                               </button>
                               <button
-                                onClick={() => {
+                                onClick={async () => {
                                   if (window.confirm('¿Eliminar esta cuota?')) {
-                                    eliminarCuota(cuota.id);
-                                    onDataChange();
+                                    try {
+                                      await eliminarCuota(prov.id, cuota.id);
+                                      await onDataChange();
+                                    } catch (err) {
+                                      window.alert(err?.message || 'Error al eliminar cuota.');
+                                    }
                                   }
                                 }}
                                 title="Eliminar cuota"

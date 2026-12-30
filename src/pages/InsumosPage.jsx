@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getInsumos,
   crearInsumo,
   actualizarInsumo,
   rotarEstadoInsumo,
@@ -44,10 +43,11 @@ const formatARS = (valor = 0) =>
     maximumFractionDigits: 0,
   }).format(valor);
 
-export default function InsumosPage({ onDataChange }) {
+export default function InsumosPage({ insumos = [], onDataChange }) {
   const [filtro, setFiltro] = useState('todos');
   const [modalAbierto, setModalAbierto] = useState(false);
   const [itemEditando, setItemEditando] = useState(null);
+  const [guardando, setGuardando] = useState(false);
 
   const [categoria, setCategoria] = useState('comida');
   const [nombre, setNombre] = useState('');
@@ -56,8 +56,6 @@ export default function InsumosPage({ onDataChange }) {
   const [unidad, setUnidad] = useState('unidades');
   const [costoEstimado, setCostoEstimado] = useState('');
   const [estado, setEstado] = useState('pendiente');
-
-  const insumos = getInsumos();
 
   const resumen = useMemo(() => {
     const costoTotal = insumos.reduce((acc, i) => acc + Number(i.costo_estimado || 0), 0);
@@ -100,9 +98,9 @@ export default function InsumosPage({ onDataChange }) {
     setModalAbierto(true);
   };
 
-  const handleGuardar = (e) => {
+  const handleGuardar = async (e) => {
     e.preventDefault();
-    if (!nombre.trim()) return;
+    if (!nombre.trim() || guardando) return;
 
     const payload = {
       categoria,
@@ -114,21 +112,32 @@ export default function InsumosPage({ onDataChange }) {
       estado,
     };
 
-    if (itemEditando) {
-      actualizarInsumo(itemEditando.id, payload);
-    } else {
-      crearInsumo(payload);
-    }
+    setGuardando(true);
+    try {
+      if (itemEditando) {
+        await actualizarInsumo(itemEditando.id, payload);
+      } else {
+        await crearInsumo(payload);
+      }
 
-    setModalAbierto(false);
-    setItemEditando(null);
-    onDataChange();
+      setModalAbierto(false);
+      setItemEditando(null);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar el ítem.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
-  const handleEliminar = (item) => {
+  const handleEliminar = async (item) => {
     if (window.confirm(`¿Eliminar "${item.nombre}" de la lista?`)) {
-      eliminarInsumo(item.id);
-      onDataChange();
+      try {
+        await eliminarInsumo(item.id, item.nombre);
+        await onDataChange();
+      } catch (err) {
+        window.alert(err?.message || 'Error al eliminar el ítem.');
+      }
     }
   };
 
@@ -313,9 +322,13 @@ export default function InsumosPage({ onDataChange }) {
                 {/* Estado rápido + Acciones */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <button
-                    onClick={() => {
-                      rotarEstadoInsumo(item.id);
-                      onDataChange();
+                    onClick={async () => {
+                      try {
+                        await rotarEstadoInsumo(item.id, item.estado, item.nombre);
+                        await onDataChange();
+                      } catch (err) {
+                        window.alert(err?.message || 'Error al cambiar estado.');
+                      }
                     }}
                     title="Tocar para cambiar estado (Pendiente → Comprado → Confirmado)"
                     style={{

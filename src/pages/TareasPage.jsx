@@ -9,17 +9,16 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getTareas,
   crearTarea,
   toggleTarea,
   eliminarTarea,
 } from '../services/tareasService';
 
-export default function TareasPage({ onDataChange }) {
+export default function TareasPage({ tareas = [], onDataChange }) {
   const [titulo, setTitulo] = useState('');
   const [fechaLimite, setFechaLimite] = useState('');
+  const [guardando, setGuardando] = useState(false);
 
-  const tareas = getTareas();
   const [hoyISO] = useState(() => new Date().toISOString().slice(0, 10));
 
   const resumen = useMemo(() => {
@@ -30,19 +29,30 @@ export default function TareasPage({ onDataChange }) {
     return { total, completadas, pendientes, porcentaje };
   }, [tareas]);
 
-  const handleAgregarTarea = (e) => {
+  const handleAgregarTarea = async (e) => {
     e.preventDefault();
-    if (!titulo.trim()) return;
-    crearTarea({ titulo, fecha_limite: fechaLimite });
-    setTitulo('');
-    setFechaLimite('');
-    onDataChange();
+    if (!titulo.trim() || guardando) return;
+    setGuardando(true);
+    try {
+      await crearTarea({ titulo, fecha_limite: fechaLimite });
+      setTitulo('');
+      setFechaLimite('');
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al crear la tarea.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
-  const handleEliminar = (tarea) => {
+  const handleEliminar = async (tarea) => {
     if (window.confirm(`¿Eliminar la tarea "${tarea.titulo}"?`)) {
-      eliminarTarea(tarea.id);
-      onDataChange();
+      try {
+        await eliminarTarea(tarea.id, tarea.titulo);
+        await onDataChange();
+      } catch (err) {
+        window.alert(err?.message || 'Error al eliminar la tarea.');
+      }
     }
   };
 
@@ -211,9 +221,13 @@ export default function TareasPage({ onDataChange }) {
                 }}
               >
                 <div
-                  onClick={() => {
-                    toggleTarea(tarea.id);
-                    onDataChange();
+                  onClick={async () => {
+                    try {
+                      await toggleTarea(tarea.id, tarea.completada, tarea.titulo);
+                      await onDataChange();
+                    } catch (err) {
+                      window.alert(err?.message || 'Error al actualizar tarea.');
+                    }
                   }}
                   style={{
                     display: 'flex',

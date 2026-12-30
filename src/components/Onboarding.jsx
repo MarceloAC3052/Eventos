@@ -1,40 +1,98 @@
-import { useState } from 'react';
-import { Sparkles, Mail, Shield, ArrowRight, RotateCcw } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Sparkles,
+  Mail,
+  Shield,
+  ArrowRight,
+  KeyRound,
+  PlusCircle,
+  Loader2,
+  AlertCircle,
+} from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
-import { saveEvento, savePerfil } from '../services/eventoService';
+import {
+  crearEventoEnSupabase,
+  savePerfil,
+  unirseAEventoPorCodigo,
+} from '../services/eventoService';
 import { crearMesasBaseSiVacio } from '../services/mesasService';
 import InstallAppButton from './InstallAppButton';
 
-const ROLES = ['Papá', 'Mamá', 'Organizador'];
+const ROLES = ['Papá', 'Mamá', 'Abuelo', 'Abuela', 'Organizador'];
 
-export default function Onboarding({ onComplete, onLoadDemo }) {
+export default function Onboarding({ onComplete }) {
+  const [modo, setModo] = useState('crear'); // 'crear' | 'unirme'
+
   const [tuNombre, setTuNombre] = useState('');
   const [rol, setRol] = useState('Papá');
+
+  // Campos para Crear evento nuevo
   const [nombreQuinceanera, setNombreQuinceanera] = useState('');
   const [fecha, setFecha] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
   const [cargarMesasBase, setCargarMesasBase] = useState(true);
 
-  const handleSubmit = (e) => {
+  // Campos para Unirme por código
+  const [codigoEvento, setCodigoEvento] = useState('');
+
+  const [cargando, setCargando] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const codigoSugerido = useMemo(() => {
+    const limpio = nombreQuinceanera
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 10);
+    return limpio ? `${limpio}15` : 'FIORELA15';
+  }, [nombreQuinceanera]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!tuNombre.trim() || !nombreQuinceanera.trim() || !fecha) return;
+    setErrorMsg('');
 
-    savePerfil({
-      nombre: tuNombre,
-      rol,
-    });
-
-    saveEvento({
-      nombre_quinceanera: nombreQuinceanera,
-      fecha,
-      presupuesto_total: presupuesto ? Number(presupuesto) : 0,
-    });
-
-    if (cargarMesasBase) {
-      crearMesasBaseSiVacio();
+    if (!tuNombre.trim()) {
+      setErrorMsg('Ingresá tu nombre para continuar.');
+      return;
     }
 
-    onComplete();
+    setCargando(true);
+    try {
+      savePerfil({ nombre: tuNombre, rol });
+
+      if (modo === 'crear') {
+        if (!nombreQuinceanera.trim() || !fecha) {
+          setErrorMsg('Completá el nombre de la quinceañera y la fecha de la fiesta.');
+          setCargando(false);
+          return;
+        }
+
+        const eventoCreado = await crearEventoEnSupabase({
+          nombre_quinceanera: nombreQuinceanera,
+          fecha,
+          presupuesto_total: presupuesto ? Number(presupuesto) : 0,
+        });
+
+        if (cargarMesasBase && eventoCreado?.id) {
+          await crearMesasBaseSiVacio(eventoCreado.id);
+        }
+      } else {
+        if (!codigoEvento.trim()) {
+          setErrorMsg('Ingresá el código del evento que te compartieron.');
+          setCargando(false);
+          return;
+        }
+        await unirseAEventoPorCodigo(codigoEvento);
+      }
+
+      onComplete();
+    } catch (err) {
+      setErrorMsg(err?.message || 'No se pudo conectar con Supabase. Verificá tu conexión.');
+    } finally {
+      setCargando(false);
+    }
   };
 
   const inputStyle = {
@@ -73,13 +131,12 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
       <div
         style={{
           width: '100%',
-          maxWidth: '470px',
+          maxWidth: '480px',
           backgroundColor: hpTheme.colors.bgCard,
           border: `1px solid ${hpTheme.colors.gold}`,
           borderRadius: '18px',
-          padding: '28px 22px',
+          padding: '26px 22px',
           boxShadow: '0 20px 50px rgba(0, 0, 0, 0.5)',
-          position: 'relative',
         }}
       >
         {/* Encabezado mágico */}
@@ -89,13 +146,13 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            marginBottom: '22px',
+            marginBottom: '20px',
           }}
         >
           <div
             style={{
-              width: '56px',
-              height: '56px',
+              width: '54px',
+              height: '54px',
               borderRadius: '999px',
               background: `radial-gradient(circle at 35% 30%, ${hpTheme.colors.gryffindor.light} 0%, ${hpTheme.colors.gryffindor.main} 75%)`,
               border: `1.5px solid ${hpTheme.colors.gold}`,
@@ -103,11 +160,11 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
               alignItems: 'center',
               justifyContent: 'center',
               color: hpTheme.colors.goldLight,
-              marginBottom: '14px',
+              marginBottom: '12px',
               boxShadow: '0 6px 18px rgba(127, 29, 29, 0.45)',
             }}
           >
-            <Mail size={24} />
+            <Mail size={23} />
           </div>
 
           <p
@@ -120,17 +177,17 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
               textTransform: 'uppercase',
               color: hpTheme.colors.gold,
               fontWeight: 600,
-              marginBottom: '6px',
+              marginBottom: '5px',
             }}
           >
             <Sparkles size={13} />
-            Organizador de 15 Años
+            Organizador Familiar en Tiempo Real
           </p>
 
           <h1
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '1.5rem',
+              fontSize: '1.48rem',
               color: hpTheme.colors.goldLight,
               lineHeight: 1.25,
             }}
@@ -140,23 +197,109 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
 
           <p
             style={{
-              fontSize: '0.86rem',
+              fontSize: '0.84rem',
               color: hpTheme.colors.textSecondary,
               fontStyle: 'italic',
-              marginTop: '8px',
-              lineHeight: 1.45,
+              marginTop: '6px',
             }}
           >
             &ldquo;Toda gran celebración comienza con una carta...&rdquo;
           </p>
         </div>
 
-        {/* Formulario de configuración inicial */}
+        {/* Selector de modo: Crear evento nuevo vs Unirme a un evento existente */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            backgroundColor: hpTheme.colors.bgPrimary,
+            padding: '5px',
+            borderRadius: '12px',
+            border: `1px solid ${hpTheme.colors.borderGold}`,
+            marginBottom: '18px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setModo('crear');
+              setErrorMsg('');
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              padding: '9px 8px',
+              borderRadius: '9px',
+              border: 'none',
+              backgroundColor: modo === 'crear' ? hpTheme.colors.gold : 'transparent',
+              color: modo === 'crear' ? hpTheme.colors.bgPrimary : hpTheme.colors.textSecondary,
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              lineHeight: 1.2,
+              textAlign: 'center',
+            }}
+          >
+            <PlusCircle size={15} style={{ flexShrink: 0 }} />
+            <span>Crear evento nuevo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setModo('unirme');
+              setErrorMsg('');
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              padding: '9px 8px',
+              borderRadius: '9px',
+              border: 'none',
+              backgroundColor: modo === 'unirme' ? hpTheme.colors.gold : 'transparent',
+              color: modo === 'unirme' ? hpTheme.colors.bgPrimary : hpTheme.colors.textSecondary,
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              lineHeight: 1.2,
+              textAlign: 'center',
+            }}
+          >
+            <KeyRound size={15} style={{ flexShrink: 0 }} />
+            <span>Unirme a un evento existente</span>
+          </button>
+        </div>
+
+        {/* Mensaje de error si ocurre */}
+        {errorMsg && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              backgroundColor: hpTheme.colors.gryffindor.bg,
+              border: `1px solid ${hpTheme.colors.gryffindor.light}`,
+              borderRadius: '10px',
+              padding: '10px 12px',
+              color: hpTheme.colors.gryffindor.text,
+              fontSize: '0.82rem',
+              marginBottom: '14px',
+            }}
+          >
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Formulario */}
         <form
           onSubmit={handleSubmit}
           style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
         >
-          {/* 1. Tu nombre y Rol */}
+          {/* Tu nombre y Rol (comunes a ambos modos) */}
           <div>
             <label htmlFor="onb-tu-nombre" style={labelStyle}>
               Tu nombre *
@@ -173,8 +316,8 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
           </div>
 
           <div>
-            <span style={labelStyle}>Tu rol en la organización</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            <span style={labelStyle}>Tu rol en la familia</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {ROLES.map((opcion) => {
                 const activo = rol === opcion;
                 return (
@@ -183,14 +326,15 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
                     type="button"
                     onClick={() => setRol(opcion)}
                     style={{
-                      padding: '9px 8px',
+                      flex: '1 1 82px',
+                      padding: '8px 8px',
                       borderRadius: '10px',
                       border: `1px solid ${activo ? hpTheme.colors.gold : hpTheme.colors.borderGold}`,
                       backgroundColor: activo
                         ? 'rgba(212, 175, 55, 0.2)'
                         : hpTheme.colors.bgPrimary,
                       color: activo ? hpTheme.colors.goldLight : hpTheme.colors.textSecondary,
-                      fontSize: '0.82rem',
+                      fontSize: '0.8rem',
                       fontWeight: activo ? 700 : 500,
                     }}
                   >
@@ -201,116 +345,148 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
             </div>
           </div>
 
-          {/* 2. Nombre de la quinceañera */}
-          <div>
-            <label htmlFor="onb-quinceanera" style={labelStyle}>
-              Nombre de la quinceañera *
-            </label>
-            <input
-              id="onb-quinceanera"
-              type="text"
-              required
-              placeholder="Ej. Sofía"
-              value={nombreQuinceanera}
-              onChange={(e) => setNombreQuinceanera(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
+          {modo === 'crear' ? (
+            <>
+              <div>
+                <label htmlFor="onb-quinceanera" style={labelStyle}>
+                  Nombre de la quinceañera *
+                </label>
+                <input
+                  id="onb-quinceanera"
+                  type="text"
+                  required
+                  placeholder="Ej. Fiorela"
+                  value={nombreQuinceanera}
+                  onChange={(e) => setNombreQuinceanera(e.target.value)}
+                  style={inputStyle}
+                />
+                <p style={{ fontSize: '0.73rem', color: hpTheme.colors.textMuted, marginTop: '5px' }}>
+                  Código familiar sugerido:{' '}
+                  <strong style={{ color: hpTheme.colors.goldLight, letterSpacing: '0.06em' }}>
+                    {codigoSugerido}
+                  </strong>
+                </p>
+              </div>
 
-          {/* 3. Fecha + 4. Presupuesto estimado */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-              gap: '12px',
-            }}
-          >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                  gap: '12px',
+                }}
+              >
+                <div>
+                  <label htmlFor="onb-fecha" style={labelStyle}>
+                    Fecha de la fiesta *
+                  </label>
+                  <input
+                    id="onb-fecha"
+                    type="date"
+                    required
+                    value={fecha}
+                    onChange={(e) => setFecha(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="onb-presupuesto" style={labelStyle}>
+                    Presupuesto ARS (opcional)
+                  </label>
+                  <input
+                    id="onb-presupuesto"
+                    type="number"
+                    min="0"
+                    step="50000"
+                    placeholder="Ej. 4500000"
+                    value={presupuesto}
+                    onChange={(e) => setPresupuesto(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  backgroundColor: hpTheme.colors.bgSecondary,
+                  border: `1px solid ${hpTheme.colors.borderGold}`,
+                  borderRadius: '11px',
+                  padding: '11px 12px',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={cargarMesasBase}
+                  onChange={(e) => setCargarMesasBase(e.target.checked)}
+                  style={{
+                    width: '16px',
+                    height: '16px',
+                    marginTop: '2px',
+                    accentColor: hpTheme.colors.gold,
+                    flexShrink: 0,
+                  }}
+                />
+                <div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      color: hpTheme.colors.goldLight,
+                    }}
+                  >
+                    <Shield size={13} color={hpTheme.colors.gold} />
+                    Crear las mesas base de Hogwarts
+                  </span>
+                  <p
+                    style={{
+                      fontSize: '0.74rem',
+                      color: hpTheme.colors.textMuted,
+                      marginTop: '2px',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    Gryffindor, Slytherin, Ravenclaw, Hufflepuff y Gran Comedor.
+                  </p>
+                </div>
+              </label>
+            </>
+          ) : (
             <div>
-              <label htmlFor="onb-fecha" style={labelStyle}>
-                Fecha de la fiesta *
+              <label htmlFor="onb-codigo" style={labelStyle}>
+                Código del evento *
               </label>
               <input
-                id="onb-fecha"
-                type="date"
+                id="onb-codigo"
+                type="text"
                 required
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="onb-presupuesto" style={labelStyle}>
-                Presupuesto ARS (opcional)
-              </label>
-              <input
-                id="onb-presupuesto"
-                type="number"
-                min="0"
-                step="50000"
-                placeholder="Ej. 4500000"
-                value={presupuesto}
-                onChange={(e) => setPresupuesto(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-          </div>
-
-          {/* Opción mesas base sin invitados falsos */}
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '10px',
-              backgroundColor: hpTheme.colors.bgSecondary,
-              border: `1px solid ${hpTheme.colors.borderGold}`,
-              borderRadius: '11px',
-              padding: '11px 12px',
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={cargarMesasBase}
-              onChange={(e) => setCargarMesasBase(e.target.checked)}
-              style={{
-                width: '16px',
-                height: '16px',
-                marginTop: '2px',
-                accentColor: hpTheme.colors.gold,
-                flexShrink: 0,
-              }}
-            />
-            <div>
-              <span
+                placeholder="Ej. FIORELA15"
+                value={codigoEvento}
+                onChange={(e) => setCodigoEvento(e.target.value.toUpperCase())}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  color: hpTheme.colors.goldLight,
+                  ...inputStyle,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.1em',
+                  fontWeight: 700,
+                  fontSize: '1rem',
                 }}
-              >
-                <Shield size={13} color={hpTheme.colors.gold} />
-                Crear las mesas base de Hogwarts
-              </span>
-              <p
-                style={{
-                  fontSize: '0.74rem',
-                  color: hpTheme.colors.textMuted,
-                  marginTop: '2px',
-                  lineHeight: 1.4,
-                }}
-              >
-                Gryffindor, Slytherin, Ravenclaw, Hufflepuff y Gran Comedor (sin cargar invitados de prueba).
+              />
+              <p style={{ fontSize: '0.75rem', color: hpTheme.colors.textMuted, marginTop: '6px' }}>
+                Pedile este código a quien creó el evento (lo ve en el encabezado o en Ajustes).
               </p>
             </div>
-          </label>
+          )}
 
-          {/* Botón dorado Ingresar al panel */}
+          {/* Botón principal */}
           <button
             type="submit"
+            disabled={cargando}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -324,44 +500,32 @@ export default function Onboarding({ onComplete, onLoadDemo }) {
               fontWeight: 700,
               fontSize: '0.95rem',
               marginTop: '4px',
+              opacity: cargando ? 0.75 : 1,
               boxShadow: '0 6px 20px rgba(212, 175, 55, 0.28)',
             }}
           >
-            Ingresar al panel
-            <ArrowRight size={18} />
+            {cargando ? (
+              <>
+                <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                Conectando...
+              </>
+            ) : (
+              <>
+                {modo === 'crear' ? 'Crear evento e ingresar' : 'Unirme al evento'}
+                <ArrowRight size={18} />
+              </>
+            )}
           </button>
         </form>
 
-        {/* Acceso opcional a datos demo + botón sutil para instalar PWA */}
+        {/* Botón sutil para instalar PWA */}
         <div
           style={{
             marginTop: '16px',
             display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '12px',
+            justifyContent: 'center',
           }}
         >
-          {onLoadDemo && (
-            <button
-              type="button"
-              onClick={onLoadDemo}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'none',
-                border: 'none',
-                color: hpTheme.colors.textMuted,
-                fontSize: '0.78rem',
-                textDecoration: 'underline',
-              }}
-            >
-              <RotateCcw size={13} />
-              ¿Preferís explorar primero? Cargar datos de prueba (Demo)
-            </button>
-          )}
-
           <InstallAppButton label="Instalar en el celular" />
         </div>
       </div>

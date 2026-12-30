@@ -12,13 +12,11 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getMesasConOcupacion,
   crearMesa,
   actualizarMesa,
   eliminarMesa,
   asignarFamiliaAMesa,
 } from '../services/mesasService';
-import { getFamiliasConInvitados } from '../services/invitadosService';
 
 const CASAS_ESTILOS = {
   gryffindor: {
@@ -68,15 +66,13 @@ const CASAS_ESTILOS = {
   },
 };
 
-export default function MesasPage({ onDataChange }) {
+export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [mesaEditando, setMesaEditando] = useState(null);
   const [nombre, setNombre] = useState('');
   const [capacidadMax, setCapacidadMax] = useState('10');
   const [color, setColor] = useState('gryffindor');
-
-  const mesas = getMesasConOcupacion();
-  const familias = getFamiliasConInvitados();
+  const [guardando, setGuardando] = useState(false);
 
   const resumen = useMemo(() => {
     const capacidadTotal = mesas.reduce((acc, m) => acc + Number(m.capacidad_max || 0), 0);
@@ -106,44 +102,66 @@ export default function MesasPage({ onDataChange }) {
     setModalAbierto(true);
   };
 
-  const handleGuardarMesa = (e) => {
+  const handleGuardarMesa = async (e) => {
     e.preventDefault();
-    if (!nombre.trim()) return;
+    if (!nombre.trim() || guardando) return;
 
-    if (mesaEditando) {
-      actualizarMesa(mesaEditando.id, {
-        nombre,
-        capacidad_max: Number(capacidadMax) || 10,
-        color,
-      });
-    } else {
-      crearMesa({
-        nombre,
-        capacidad_max: Number(capacidadMax) || 10,
-        color,
-      });
+    setGuardando(true);
+    try {
+      if (mesaEditando) {
+        await actualizarMesa(mesaEditando.id, {
+          nombre,
+          capacidad_max: Number(capacidadMax) || 10,
+          color,
+        });
+      } else {
+        await crearMesa({
+          nombre,
+          capacidad_max: Number(capacidadMax) || 10,
+          color,
+        });
+      }
+
+      setModalAbierto(false);
+      setMesaEditando(null);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar la mesa.');
+    } finally {
+      setGuardando(false);
     }
-
-    setModalAbierto(false);
-    setMesaEditando(null);
-    onDataChange();
   };
 
-  const handleEliminarMesa = (mesa) => {
+  const handleEliminarMesa = async (mesa) => {
     if (
       window.confirm(
         `¿Eliminar la mesa "${mesa.nombre}"? Las familias asignadas quedarán sin mesa.`
       )
     ) {
-      eliminarMesa(mesa.id);
-      onDataChange();
+      try {
+        await eliminarMesa(mesa.id, mesa.nombre);
+        await onDataChange();
+      } catch (err) {
+        window.alert(err?.message || 'Error al eliminar la mesa.');
+      }
     }
   };
 
-  const handleAsignarFamilia = (familiaId, nuevaMesaId) => {
+  const handleAsignarFamilia = async (familiaId, nuevaMesaId) => {
     if (!familiaId) return;
-    asignarFamiliaAMesa(familiaId, nuevaMesaId || null);
-    onDataChange();
+    const fam = familias.find((f) => f.id === familiaId);
+    const mesaDestino = mesas.find((m) => m.id === nuevaMesaId);
+    try {
+      await asignarFamiliaAMesa(
+        familiaId,
+        nuevaMesaId || null,
+        fam?.nombre || '',
+        mesaDestino?.nombre || 'Sin mesa'
+      );
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al asignar mesa.');
+    }
   };
 
   const inputStyle = {

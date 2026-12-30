@@ -1,14 +1,54 @@
-import { generateId, getCollection, saveCollection } from './storage';
-
-const INSUMOS_KEY = 'insumos';
+import { supabase } from '../lib/supabase';
+import { getActiveEventoId } from './session';
+import { registrarActividad } from './actividadService';
 
 const ORDEN_ESTADOS = ['pendiente', 'comprado', 'confirmado'];
+const SEP = ' | ';
 
-export const getInsumos = () => {
-  return getCollection(INSUMOS_KEY, []);
+const codificarNombre = (nombre, nombreTematico = '') => {
+  const real = (nombre || '').trim();
+  const tematico = (nombreTematico || '').trim();
+  return tematico ? `${real}${SEP}${tematico}` : real;
 };
 
-export const crearInsumo = ({
+const normalizarInsumo = (row) => {
+  const rawNombre = row.nombre || '';
+  const idx = rawNombre.indexOf(SEP);
+  const nombre = idx >= 0 ? rawNombre.slice(0, idx).trim() : rawNombre.trim();
+  const nombre_tematico = idx >= 0 ? rawNombre.slice(idx + SEP.length).trim() : '';
+
+  return {
+    id: row.id,
+    evento_id: row.evento_id,
+    categoria: row.categoria || 'comida',
+    nombre,
+    nombre_tematico,
+    cantidad: Number(row.cantidad || 0),
+    unidad: row.unidad || 'unidades',
+    costo_estimado: Number(row.costo_estimado || 0),
+    estado: ORDEN_ESTADOS.includes(row.estado) ? row.estado : 'pendiente',
+    created_at: row.created_at,
+  };
+};
+
+export const getInsumos = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return [];
+
+  const { data, error } = await supabase
+    .from('menu_items')
+    .select('*')
+    .eq('evento_id', eventoId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error leyendo menu_items:', error.message);
+    return [];
+  }
+
+  return (data || []).map(normalizarInsumo);
+};
+
+export const crearInsumo = async ({
   categoria = 'comida',
   nombre,
   nombre_tematico = '',
@@ -16,59 +56,119 @@ export const crearInsumo = ({
   unidad = 'unidades',
   costo_estimado = 0,
   estado = 'pendiente',
+  evento_id = getActiveEventoId(),
 }) => {
-  const insumos = getCollection(INSUMOS_KEY, []);
-  const nuevo = {
-    id: generateId(),
-    categoria,
-    nombre: nombre.trim(),
-    nombre_tematico: nombre_tematico.trim(),
-    cantidad: Math.max(0, Number(cantidad) || 0),
-    unidad: unidad.trim() || 'unidades',
-    costo_estimado: Math.max(0, Number(costo_estimado) || 0),
-    estado: ORDEN_ESTADOS.includes(estado) ? estado : 'pendiente',
-  };
-  saveCollection(INSUMOS_KEY, [...insumos, nuevo]);
-  return nuevo;
-};
+  if (!evento_id) throw new Error('No hay un evento activo.');
 
-export const actualizarInsumo = (insumoId, cambios) => {
-  const insumos = getCollection(INSUMOS_KEY, []);
-  const actualizados = insumos.map((item) =>
-    item.id === insumoId
-      ? {
-          ...item,
-          ...cambios,
-          nombre: cambios.nombre !== undefined ? cambios.nombre.trim() : item.nombre,
-          nombre_tematico:
-            cambios.nombre_tematico !== undefined
-              ? cambios.nombre_tematico.trim()
-              : item.nombre_tematico,
-          cantidad:
-            cambios.cantidad !== undefined ? Math.max(0, Number(cambios.cantidad) || 0) : item.cantidad,
-          unidad: cambios.unidad !== undefined ? cambios.unidad.trim() : item.unidad,
-          costo_estimado:
-            cambios.costo_estimado !== undefined
-              ? Math.max(0, Number(cambios.costo_estimado) || 0)
-              : item.costo_estimado,
-        }
-      : item
-  );
-  saveCollection(INSUMOS_KEY, actualizados);
-};
+  const { data, error } = await supabase
+    .from('menu_items')
+    .insert({
+      evento_id,
+      categoria,
+      nombre: codificarNombre(nombre, nombre_tematico),
+      cantidad: Math.max(0, Number(cantidad) || 0),
+      unidad: unidad.trim() || 'unidades',
+      costo_estimado: Math.max(0, Number(costo_estimado) || 0),
+      estado: ORDEN_ESTADOS.includes(estado) ? estado : 'pendiente',
+    })
+    .select()
+    .single();
 
-export const rotarEstadoInsumo = (insumoId) => {
-  const insumos = getCollection(INSUMOS_KEY, []);
-  const actualizados = insumos.map((item) => {
-    if (item.id !== insumoId) return item;
-    const idx = ORDEN_ESTADOS.indexOf(item.estado);
-    const siguiente = ORDEN_ESTADOS[(idx + 1) % ORDEN_ESTADOS.length];
-    return { ...item, estado: siguiente };
+  if (error) {
+    throw new Error(error.message || 'No se pudo agregar el ítem del menú.');
+  }
+
+  await registrarActividad({
+    evento_id,
+    accion: 'agregó ítem al menú',
+    detalle: `${nombre.trim()} (${cantidad} ${unidad})`,
   });
-  saveCollection(INSUMOS_KEY, actualizados);
+
+  return normalizarInsumo(data);
 };
 
-export const eliminarInsumo = (insumoId) => {
-  const insumos = getCollection(INSUMOS_KEY, []).filter((i) => i.id !== insumoId);
-  saveCollection(INSUMOS_KEY, insumos);
+export const actualizarInsumo = async (insumoId, cambios) => {
+  const { data: row, error: fetchError } = await supabase
+    .from('menu_items')
+    .select('*')
+    .eq('id', insumoId)
+    .single();
+
+  if (fetchError || !row) return null;
+  const actual = normalizarInsumo(row);
+
+  const nombreFinal = cambios.nombre !== undefined ? cambios.nombre : actual.nombre;
+  const tematicoFinal =
+    cambios.nombre_tematico !== undefined ? cambios.nombre_tematico : actual.nombre_tematico;
+
+  const { data, error } = await supabase
+    .from('menu_items')
+    .update({
+      categoria: cambios.categoria !== undefined ? cambios.categoria : actual.categoria,
+      nombre: codificarNombre(nombreFinal, tematicoFinal),
+      cantidad:
+        cambios.cantidad !== undefined ? Math.max(0, Number(cambios.cantidad) || 0) : actual.cantidad,
+      unidad: cambios.unidad !== undefined ? cambios.unidad.trim() : actual.unidad,
+      costo_estimado:
+        cambios.costo_estimado !== undefined
+          ? Math.max(0, Number(cambios.costo_estimado) || 0)
+          : actual.costo_estimado,
+      estado: cambios.estado !== undefined ? cambios.estado : actual.estado,
+    })
+    .eq('id', insumoId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo actualizar el ítem.');
+  }
+
+  await registrarActividad({
+    evento_id: row.evento_id,
+    accion: 'editó ítem del menú',
+    detalle: nombreFinal.trim(),
+  });
+
+  return normalizarInsumo(data);
+};
+
+export const rotarEstadoInsumo = async (insumoId, estadoActual = 'pendiente', nombreItem = '') => {
+  const idx = ORDEN_ESTADOS.indexOf(estadoActual);
+  const siguiente = ORDEN_ESTADOS[(idx + 1) % ORDEN_ESTADOS.length];
+
+  const { data, error } = await supabase
+    .from('menu_items')
+    .update({ estado: siguiente })
+    .eq('id', insumoId)
+    .select('evento_id, nombre')
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo cambiar el estado del ítem.');
+  }
+
+  await registrarActividad({
+    evento_id: data.evento_id,
+    accion: 'cambió estado de menú',
+    detalle: `${nombreItem || data.nombre.split(SEP)[0]} → ${siguiente}`,
+  });
+};
+
+export const eliminarInsumo = async (insumoId, nombreItem = '') => {
+  const { data: row } = await supabase
+    .from('menu_items')
+    .select('evento_id, nombre')
+    .eq('id', insumoId)
+    .maybeSingle();
+
+  const { error } = await supabase.from('menu_items').delete().eq('id', insumoId);
+  if (error) {
+    throw new Error(error.message || 'No se pudo eliminar el ítem.');
+  }
+
+  await registrarActividad({
+    evento_id: row?.evento_id || getActiveEventoId(),
+    accion: 'eliminó ítem del menú',
+    detalle: nombreItem || row?.nombre?.split(SEP)[0] || 'Ítem eliminado',
+  });
 };

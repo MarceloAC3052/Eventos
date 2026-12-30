@@ -1,7 +1,25 @@
-import { clearAllData, generateId, getCollection, saveCollection } from './storage';
+import { supabase } from '../lib/supabase';
+import {
+  clearSessionLocal,
+  getActiveEventoId,
+  getEventoExtras,
+  getPerfil,
+  getSesionEvento,
+  saveEventoExtras,
+  savePerfil,
+  saveSesionEvento,
+  setActiveEventoId,
+} from './session';
+import { registrarActividad } from './actividadService';
 
-const EVENTO_KEY = 'evento';
-const PERFIL_KEY = 'perfil';
+export {
+  getPerfil,
+  savePerfil,
+  getActiveEventoId,
+  setActiveEventoId,
+  getSesionEvento,
+  saveSesionEvento,
+};
 
 export const MENSAJE_BASE_DEFAULT = `✨ ¡Carta de Admisión a los 15 de {quinceanera}! ✨
 
@@ -16,77 +34,227 @@ Tenemos el placer de informarles que han sido invitados a celebrar una noche má
 
 Por favor, confírmennos su asistencia respondiendo este mensaje. ¡Los esperamos con mucha ilusión! 🪄⚡`;
 
-export const getPerfil = () => {
-  return getCollection(PERFIL_KEY, null);
-};
-
-export const savePerfil = ({ nombre, rol = 'Organizador' }) => {
-  const actual = getCollection(PERFIL_KEY, null);
-  const perfil = {
-    id: actual?.id || generateId(),
-    nombre: (nombre || '').trim(),
-    rol: rol || 'Organizador',
+const normalizarEvento = (row) => {
+  if (!row) return null;
+  const extras = getEventoExtras(row.id);
+  const presupuestoNum = Number(row.presupuesto || 0);
+  return {
+    ...row,
+    presupuesto: presupuestoNum,
+    presupuesto_total: presupuestoNum,
+    direccion: extras.direccion || '',
+    mensaje_invitacion: extras.mensaje_invitacion || '',
   };
-  saveCollection(PERFIL_KEY, perfil);
-  return perfil;
 };
 
-export const getEvento = () => {
-  return getCollection(EVENTO_KEY, null);
+export const generarCodigoEvento = async (nombreQuinceanera = '') => {
+  const base = nombreQuinceanera
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 10);
+
+  const prefijo = base || 'MIS15';
+  const candidatoBase = `${prefijo}15`;
+
+  const { data: existe } = await supabase
+    .from('eventos')
+    .select('id')
+    .ilike('codigo', candidatoBase)
+    .maybeSingle();
+
+  if (!existe) return candidatoBase;
+
+  const sufijo = Math.floor(10 + Math.random() * 90);
+  return `${candidatoBase}${sufijo}`;
 };
 
-export const saveEvento = (cambios) => {
-  const actual = getCollection(EVENTO_KEY, null) || {
-    id: generateId(),
-    nombre_quinceanera: '',
-    fecha: '',
-    hora: '21:00',
-    salon: 'El Gran Comedor',
-    direccion: '',
-    presupuesto_total: 0,
-    dress_code: 'Elegante / Toque Mágico opcional',
-    notas: '',
-  };
+export const crearEventoEnSupabase = async ({
+  nombre_quinceanera,
+  fecha,
+  hora = '21:00',
+  salon = 'El Gran Comedor',
+  presupuesto_total = 0,
+  dress_code = 'Elegante / Toque Mágico opcional',
+  codigo = '',
+}) => {
+  const codigoFinal =
+    codigo.trim().toUpperCase() || (await generarCodigoEvento(nombre_quinceanera));
 
-  const actualizado = {
-    ...actual,
-    ...cambios,
-    nombre_quinceanera:
-      cambios.nombre_quinceanera !== undefined
-        ? cambios.nombre_quinceanera.trim()
-        : actual.nombre_quinceanera,
-    presupuesto_total:
-      cambios.presupuesto_total !== undefined
-        ? Math.max(0, Number(cambios.presupuesto_total) || 0)
-        : Number(actual.presupuesto_total) || 0,
-  };
+  const { data, error } = await supabase
+    .from('eventos')
+    .insert({
+      codigo: codigoFinal,
+      nombre_quinceanera: nombre_quinceanera.trim(),
+      fecha: fecha || null,
+      hora: hora || '21:00',
+      salon: salon || 'El Gran Comedor',
+      presupuesto: Math.max(0, Number(presupuesto_total) || 0),
+      dress_code: dress_code || 'Elegante / Toque Mágico opcional',
+    })
+    .select()
+    .single();
 
-  saveCollection(EVENTO_KEY, actualizado);
-  return actualizado;
+  if (error) {
+    throw new Error(error.message || 'No se pudo crear el evento en Supabase.');
+  }
+
+  saveSesionEvento({
+    evento_id: data.id,
+    codigo: data.codigo,
+  });
+
+  await registrarActividad({
+    evento_id: data.id,
+    accion: 'creó evento',
+    detalle: `Mis 15 de ${data.nombre_quinceanera} (código ${data.codigo})`,
+  });
+
+  return normalizarEvento(data);
 };
 
-export const actualizarEvento = (cambios) => {
+export const unirseAEventoPorCodigo = async (codigoIngresado) => {
+  const codigoLimpio = (codigoIngresado || '').trim().toUpperCase();
+  if (!codigoLimpio) {
+    throw new Error('Ingresá el código del evento.');
+  }
+
+  const { data, error } = await supabase
+    .from('eventos')
+    .select('*')
+    .ilike('codigo', codigoLimpio)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Error consultando el código en Supabase.');
+  }
+
+  if (!data) {
+    throw new Error(
+      `No encontramos ningún evento con el código "${codigoLimpio}". Verificalo con quien creó el evento.`
+    );
+  }
+
+  saveSesionEvento({
+    evento_id: data.id,
+    codigo: data.codigo,
+  });
+
+  await registrarActividad({
+    evento_id: data.id,
+    accion: 'se unió al evento',
+    detalle: `Ingresó con el código ${data.codigo}`,
+  });
+
+  return normalizarEvento(data);
+};
+
+export const getEvento = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return null;
+
+  const { data, error } = await supabase
+    .from('eventos')
+    .select('*')
+    .eq('id', eventoId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error leyendo evento:', error.message);
+    return null;
+  }
+
+  return normalizarEvento(data);
+};
+
+export const saveEvento = async (cambios, eventoId = getActiveEventoId()) => {
+  if (!eventoId) return null;
+
+  const payload = {};
+  if (cambios.nombre_quinceanera !== undefined) {
+    payload.nombre_quinceanera = cambios.nombre_quinceanera.trim();
+  }
+  if (cambios.fecha !== undefined) {
+    payload.fecha = cambios.fecha || null;
+  }
+  if (cambios.hora !== undefined) {
+    payload.hora = cambios.hora;
+  }
+  if (cambios.salon !== undefined) {
+    payload.salon = cambios.salon.trim();
+  }
+  if (cambios.dress_code !== undefined) {
+    payload.dress_code = cambios.dress_code.trim();
+  }
+  if (cambios.presupuesto_total !== undefined || cambios.presupuesto !== undefined) {
+    const val = cambios.presupuesto_total ?? cambios.presupuesto;
+    payload.presupuesto = Math.max(0, Number(val) || 0);
+  }
+
+  // Campos extra (dirección / mensaje base personalizado)
+  const extras = {};
+  if (cambios.direccion !== undefined) extras.direccion = cambios.direccion.trim();
+  if (cambios.mensaje_invitacion !== undefined) {
+    extras.mensaje_invitacion = cambios.mensaje_invitacion;
+  }
+  if (Object.keys(extras).length > 0) {
+    saveEventoExtras(eventoId, extras);
+  }
+
+  if (Object.keys(payload).length > 0) {
+    const { data, error } = await supabase
+      .from('eventos')
+      .update(payload)
+      .eq('id', eventoId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'No se pudo actualizar el evento.');
+    }
+
+    await registrarActividad({
+      evento_id: eventoId,
+      accion: 'editó el evento',
+      detalle: `Actualizó datos de Mis 15 de ${data.nombre_quinceanera}`,
+    });
+
+    return normalizarEvento(data);
+  }
+
+  return getEvento(eventoId);
+};
+
+export const actualizarEvento = async (cambios) => {
   return saveEvento(cambios);
 };
 
 export const reiniciarConfiguracion = () => {
-  clearAllData();
+  // Solo limpia la sesión local del celular, sin borrar el evento compartido en Supabase
+  clearSessionLocal();
 };
 
-export const getMensajeBase = () => {
-  const evento = getEvento();
-  return evento?.mensaje_invitacion?.trim()
-    ? evento.mensaje_invitacion
-    : MENSAJE_BASE_DEFAULT;
+export const getMensajeBase = (evento = null) => {
+  const eventoId = evento?.id || getActiveEventoId();
+  const extras = getEventoExtras(eventoId);
+  const texto = evento?.mensaje_invitacion || extras.mensaje_invitacion;
+  return texto?.trim() ? texto : MENSAJE_BASE_DEFAULT;
 };
 
-export const guardarMensajeBase = (mensaje) => {
-  return saveEvento({ mensaje_invitacion: mensaje });
+export const guardarMensajeBase = async (mensaje, eventoId = getActiveEventoId()) => {
+  saveEventoExtras(eventoId, { mensaje_invitacion: mensaje });
+  await registrarActividad({
+    evento_id: eventoId,
+    accion: 'editó tarjeta',
+    detalle: 'Actualizó el mensaje base de invitación',
+  });
+  return getEvento(eventoId);
 };
 
 export const formatearFechaLarga = (fechaISO) => {
   if (!fechaISO) return 'A confirmar';
-  const partes = fechaISO.split('-');
+  const partes = String(fechaISO).split('-');
   if (partes.length !== 3) return fechaISO;
   const fecha = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]));
   if (Number.isNaN(fecha.getTime())) return fechaISO;
@@ -102,9 +270,7 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
   const plantilla =
     plantillaCustom !== null && plantillaCustom !== undefined
       ? plantillaCustom
-      : evento?.mensaje_invitacion?.trim()
-        ? evento.mensaje_invitacion
-        : MENSAJE_BASE_DEFAULT;
+      : getMensajeBase(evento);
 
   const nombreFamilia = familia?.nombre || 'Familia / Invitado';
   const fechaFormateada = formatearFechaLarga(evento?.fecha);
@@ -115,6 +281,6 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
     .replaceAll('{fecha}', fechaFormateada)
     .replaceAll('{hora}', evento?.hora || '21:00')
     .replaceAll('{salon}', evento?.salon || 'El Gran Comedor')
-    .replaceAll('{direccion}', evento?.direccion || 'A confirmar')
+    .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'A confirmar')
     .replaceAll('{dress_code}', evento?.dress_code || 'Elegante');
 };

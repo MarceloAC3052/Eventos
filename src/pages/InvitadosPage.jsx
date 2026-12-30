@@ -13,15 +13,12 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getFamiliasConInvitados,
   crearFamilia,
   actualizarEstadoFamilia,
   toggleConfirmadoInvitado,
   eliminarFamilia,
 } from '../services/invitadosService';
-import { getMesas } from '../services/mesasService';
 import {
-  getEvento,
   construirMensajeInvitacion,
   formatearFechaLarga,
 } from '../services/eventoService';
@@ -40,10 +37,11 @@ const MENU_LABELS = {
   celiaco: 'Celíaco',
 };
 
-export default function InvitadosPage({ onDataChange }) {
+export default function InvitadosPage({ familias = [], mesas = [], evento = null, onDataChange }) {
   const [filtro, setFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
   // Estado del formulario de nueva familia
   const [nombreFamilia, setNombreFamilia] = useState('');
@@ -51,10 +49,6 @@ export default function InvitadosPage({ onDataChange }) {
   const [mesaId, setMesaId] = useState('');
   const [notas, setNotas] = useState('');
   const [integrantes, setIntegrantes] = useState([{ nombre: '', tipo_menu: 'normal' }]);
-
-  const mesas = getMesas();
-  const evento = getEvento();
-  const familias = getFamiliasConInvitados();
 
   const resumen = useMemo(() => {
     const todos = familias.flatMap((f) => f.invitados);
@@ -88,25 +82,32 @@ export default function InvitadosPage({ onDataChange }) {
     setIntegrantes((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleGuardarFamilia = (e) => {
+  const handleGuardarFamilia = async (e) => {
     e.preventDefault();
-    if (!nombreFamilia.trim()) return;
+    if (!nombreFamilia.trim() || guardando) return;
 
-    crearFamilia({
-      nombre: nombreFamilia,
-      telefono_whatsapp: telefono,
-      mesa_id: mesaId,
-      notas,
-      integrantes,
-    });
+    setGuardando(true);
+    try {
+      await crearFamilia({
+        nombre: nombreFamilia,
+        telefono_whatsapp: telefono,
+        mesa_id: mesaId,
+        notas,
+        integrantes,
+      });
 
-    setNombreFamilia('');
-    setTelefono('');
-    setMesaId('');
-    setNotas('');
-    setIntegrantes([{ nombre: '', tipo_menu: 'normal' }]);
-    setModalAbierto(false);
-    onDataChange();
+      setNombreFamilia('');
+      setTelefono('');
+      setMesaId('');
+      setNotas('');
+      setIntegrantes([{ nombre: '', tipo_menu: 'normal' }]);
+      setModalAbierto(false);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar la familia.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const handleWhatsApp = (familia) => {
@@ -307,9 +308,13 @@ export default function InvitadosPage({ onDataChange }) {
 
                     <select
                       value={familia.estado}
-                      onChange={(e) => {
-                        actualizarEstadoFamilia(familia.id, e.target.value);
-                        onDataChange();
+                      onChange={async (e) => {
+                        try {
+                          await actualizarEstadoFamilia(familia.id, e.target.value);
+                          await onDataChange();
+                        } catch (err) {
+                          window.alert(err?.message || 'No se pudo actualizar el estado.');
+                        }
                       }}
                       style={{
                         backgroundColor: st.bg,
@@ -328,10 +333,14 @@ export default function InvitadosPage({ onDataChange }) {
                     </select>
 
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (window.confirm(`¿Eliminar a ${familia.nombre} y sus integrantes?`)) {
-                          eliminarFamilia(familia.id);
-                          onDataChange();
+                          try {
+                            await eliminarFamilia(familia.id, familia.nombre);
+                            await onDataChange();
+                          } catch (err) {
+                            window.alert(err?.message || 'No se pudo eliminar la familia.');
+                          }
                         }
                       }}
                       title="Eliminar familia"
@@ -353,9 +362,13 @@ export default function InvitadosPage({ onDataChange }) {
                   {familia.invitados.map((inv) => (
                     <div
                       key={inv.id}
-                      onClick={() => {
-                        toggleConfirmadoInvitado(inv.id);
-                        onDataChange();
+                      onClick={async () => {
+                        try {
+                          await toggleConfirmadoInvitado(familia.id, inv.id);
+                          await onDataChange();
+                        } catch (err) {
+                          window.alert(err?.message || 'No se pudo actualizar.');
+                        }
                       }}
                       style={{
                         display: 'flex',

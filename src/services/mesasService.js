@@ -1,29 +1,43 @@
-import { generateId, getCollection, saveCollection } from './storage';
+import { supabase } from '../lib/supabase';
+import { getActiveEventoId } from './session';
+import { getFamiliasConInvitados } from './invitadosService';
+import { registrarActividad } from './actividadService';
 
-const MESAS_KEY = 'mesas';
-const FAMILIAS_KEY = 'familias';
-const INVITADOS_KEY = 'invitados';
+const normalizarMesa = (row) => ({
+  id: row.id,
+  evento_id: row.evento_id,
+  nombre: row.nombre,
+  capacidad: Number(row.capacidad || 10),
+  capacidad_max: Number(row.capacidad || 10),
+  color: row.color || 'gryffindor',
+  created_at: row.created_at,
+});
 
-export const getMesas = () => {
-  return getCollection(MESAS_KEY, []);
+export const getMesas = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return [];
+
+  const { data, error } = await supabase
+    .from('mesas')
+    .select('*')
+    .eq('evento_id', eventoId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error leyendo mesas:', error.message);
+    return [];
+  }
+
+  return (data || []).map(normalizarMesa);
 };
 
-export const getMesasConOcupacion = () => {
-  const mesas = getCollection(MESAS_KEY, []);
-  const familias = getCollection(FAMILIAS_KEY, []);
-  const invitados = getCollection(INVITADOS_KEY, []);
-
+export const calcularMesasConOcupacion = (mesas, familias) => {
   return mesas.map((mesa) => {
     const familiasAsignadas = familias
       .filter((f) => f.mesa_id === mesa.id)
-      .map((f) => {
-        const integrantes = invitados.filter((inv) => inv.familia_id === f.id);
-        return {
-          ...f,
-          invitados: integrantes,
-          cantidad_personas: integrantes.length,
-        };
-      });
+      .map((f) => ({
+        ...f,
+        cantidad_personas: f.invitados?.length || Number(f.cantidad || 0),
+      }));
 
     const ocupados = familiasAsignadas.reduce((acc, f) => acc + f.cantidad_personas, 0);
 
@@ -36,64 +50,135 @@ export const getMesasConOcupacion = () => {
   });
 };
 
-export const crearMesa = ({ nombre, capacidad_max = 10, color = 'gryffindor' }) => {
-  const mesas = getCollection(MESAS_KEY, []);
-  const nuevaMesa = {
-    id: generateId(),
-    nombre: nombre.trim(),
-    capacidad_max: Math.max(1, Number(capacidad_max) || 10),
-    color: color || 'gryffindor',
-  };
-  saveCollection(MESAS_KEY, [...mesas, nuevaMesa]);
-  return nuevaMesa;
+export const getMesasConOcupacion = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return [];
+  const [mesas, familias] = await Promise.all([
+    getMesas(eventoId),
+    getFamiliasConInvitados(eventoId),
+  ]);
+  return calcularMesasConOcupacion(mesas, familias);
 };
 
-export const actualizarMesa = (mesaId, { nombre, capacidad_max, color }) => {
-  const mesas = getCollection(MESAS_KEY, []);
-  const actualizadas = mesas.map((m) =>
-    m.id === mesaId
-      ? {
-          ...m,
-          nombre: nombre !== undefined ? nombre.trim() : m.nombre,
-          capacidad_max:
-            capacidad_max !== undefined ? Math.max(1, Number(capacidad_max) || 1) : m.capacidad_max,
-          color: color !== undefined ? color : m.color,
-        }
-      : m
-  );
-  saveCollection(MESAS_KEY, actualizadas);
-  return actualizadas.find((m) => m.id === mesaId) || null;
+export const crearMesa = async ({
+  nombre,
+  capacidad_max = 10,
+  color = 'gryffindor',
+  evento_id = getActiveEventoId(),
+}) => {
+  if (!evento_id) throw new Error('No hay un evento activo.');
+
+  const capacidadNum = Math.max(1, Number(capacidad_max) || 10);
+  const { data, error } = await supabase
+    .from('mesas')
+    .insert({
+      evento_id,
+      nombre: nombre.trim(),
+      capacidad: capacidadNum,
+      color: color || 'gryffindor',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo crear la mesa.');
+  }
+
+  await registrarActividad({
+    evento_id,
+    accion: 'creó mesa',
+    detalle: `${data.nombre} (${capacidadNum} lugares)`,
+  });
+
+  return normalizarMesa(data);
 };
 
-export const eliminarMesa = (mesaId) => {
-  const mesas = getCollection(MESAS_KEY, []).filter((m) => m.id !== mesaId);
-  const familias = getCollection(FAMILIAS_KEY, []).map((f) =>
-    f.mesa_id === mesaId ? { ...f, mesa_id: null } : f
-  );
-  saveCollection(MESAS_KEY, mesas);
-  saveCollection(FAMILIAS_KEY, familias);
+export const actualizarMesa = async (mesaId, { nombre, capacidad_max, color }) => {
+  const payload = {};
+  if (nombre !== undefined) payload.nombre = nombre.trim();
+  if (capacidad_max !== undefined) payload.capacidad = Math.max(1, Number(capacidad_max) || 1);
+  if (color !== undefined) payload.color = color;
+
+  const { data, error } = await supabase
+    .from('mesas')
+    .update(payload)
+    .eq('id', mesaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo actualizar la mesa.');
+  }
+
+  await registrarActividad({
+    evento_id: data.evento_id,
+    accion: 'editó mesa',
+    detalle: `${data.nombre} (${data.capacidad} lugares)`,
+  });
+
+  return normalizarMesa(data);
 };
 
-export const asignarFamiliaAMesa = (familiaId, mesaId) => {
-  const familias = getCollection(FAMILIAS_KEY, []);
-  const actualizadas = familias.map((f) =>
-    f.id === familiaId ? { ...f, mesa_id: mesaId || null } : f
-  );
-  saveCollection(FAMILIAS_KEY, actualizadas);
+export const eliminarMesa = async (mesaId, nombreMesa = '') => {
+  const { data: row } = await supabase
+    .from('mesas')
+    .select('evento_id, nombre')
+    .eq('id', mesaId)
+    .maybeSingle();
+
+  // Desasignar familias que estaban en esta mesa
+  await supabase.from('invitados').update({ mesa_id: null }).eq('mesa_id', mesaId);
+
+  const { error } = await supabase.from('mesas').delete().eq('id', mesaId);
+  if (error) {
+    throw new Error(error.message || 'No se pudo eliminar la mesa.');
+  }
+
+  await registrarActividad({
+    evento_id: row?.evento_id || getActiveEventoId(),
+    accion: 'eliminó mesa',
+    detalle: nombreMesa || row?.nombre || 'Mesa eliminada',
+  });
 };
 
-export const crearMesasBaseSiVacio = () => {
-  const actuales = getCollection(MESAS_KEY, []);
+export const asignarFamiliaAMesa = async (familiaId, mesaId, nombreFamilia = '', nombreMesa = '') => {
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({ mesa_id: mesaId || null })
+    .eq('id', familiaId)
+    .select('evento_id, nombre')
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo asignar la mesa.');
+  }
+
+  await registrarActividad({
+    evento_id: data.evento_id,
+    accion: 'asignó mesa',
+    detalle: `${nombreFamilia || data.nombre} → ${nombreMesa || (mesaId ? 'Mesa asignada' : 'Sin mesa')}`,
+  });
+};
+
+export const crearMesasBaseSiVacio = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return [];
+
+  const actuales = await getMesas(eventoId);
   if (actuales.length > 0) return actuales;
 
   const mesasBase = [
-    { id: generateId(), nombre: 'Gryffindor', capacidad_max: 10, color: 'gryffindor' },
-    { id: generateId(), nombre: 'Slytherin', capacidad_max: 10, color: 'slytherin' },
-    { id: generateId(), nombre: 'Ravenclaw', capacidad_max: 10, color: 'ravenclaw' },
-    { id: generateId(), nombre: 'Hufflepuff', capacidad_max: 10, color: 'hufflepuff' },
-    { id: generateId(), nombre: 'Gran Comedor (Familia)', capacidad_max: 12, color: 'gold' },
+    { evento_id: eventoId, nombre: 'Gryffindor', capacidad: 10, color: 'gryffindor' },
+    { evento_id: eventoId, nombre: 'Slytherin', capacidad: 10, color: 'slytherin' },
+    { evento_id: eventoId, nombre: 'Ravenclaw', capacidad: 10, color: 'ravenclaw' },
+    { evento_id: eventoId, nombre: 'Hufflepuff', capacidad: 10, color: 'hufflepuff' },
+    { evento_id: eventoId, nombre: 'Gran Comedor (Familia)', capacidad: 12, color: 'gold' },
   ];
 
-  saveCollection(MESAS_KEY, mesasBase);
-  return mesasBase;
+  const { data, error } = await supabase.from('mesas').insert(mesasBase).select();
+
+  if (error) {
+    console.error('Error creando mesas base:', error.message);
+    return [];
+  }
+
+  return (data || []).map(normalizarMesa);
 };

@@ -1,104 +1,286 @@
-import { generateId, getCollection, saveCollection } from './storage';
+import { supabase } from '../lib/supabase';
+import { generateLocalId, getActiveEventoId } from './session';
+import { registrarActividad } from './actividadService';
 
-const FAMILIAS_KEY = 'familias';
-const INVITADOS_KEY = 'invitados';
+const parseNotasFamilia = (row) => {
+  const fallbackConfirmado = Boolean(row.confirmado);
+  const fallbackEstado = fallbackConfirmado ? 'confirmado' : 'pendiente';
+  const cantidadBase = Math.max(1, Number(row.cantidad || 1));
 
-export const getFamilias = () => getCollection(FAMILIAS_KEY, []);
-
-export const getInvitados = () => getCollection(INVITADOS_KEY, []);
-
-export const getFamiliasConInvitados = () => {
-  const familias = getCollection(FAMILIAS_KEY, []);
-  const invitados = getCollection(INVITADOS_KEY, []);
-
-  return familias.map((familia) => ({
-    ...familia,
-    invitados: invitados.filter((inv) => inv.familia_id === familia.id),
-  }));
-};
-
-export const crearFamilia = ({ nombre, telefono_whatsapp, mesa_id = null, notas = '', integrantes = [] }) => {
-  const familias = getCollection(FAMILIAS_KEY, []);
-  const invitados = getCollection(INVITADOS_KEY, []);
-
-  const nuevaFamilia = {
-    id: generateId(),
-    nombre: nombre.trim(),
-    telefono_whatsapp: telefono_whatsapp.trim(),
-    estado: 'pendiente',
-    mesa_id: mesa_id || null,
-    notas: notas.trim(),
-  };
-
-  const nuevosInvitados = integrantes
-    .filter((i) => i.nombre.trim())
-    .map((i) => ({
-      id: generateId(),
-      familia_id: nuevaFamilia.id,
-      nombre: i.nombre.trim(),
-      tipo_menu: i.tipo_menu || 'normal',
-      confirmado: false,
-    }));
-
-  saveCollection(FAMILIAS_KEY, [...familias, nuevaFamilia]);
-  saveCollection(INVITADOS_KEY, [...invitados, ...nuevosInvitados]);
-  return nuevaFamilia;
-};
-
-export const actualizarEstadoFamilia = (familiaId, nuevoEstado) => {
-  const familias = getCollection(FAMILIAS_KEY, []);
-  const invitados = getCollection(INVITADOS_KEY, []);
-
-  const familiasActualizadas = familias.map((f) =>
-    f.id === familiaId ? { ...f, estado: nuevoEstado } : f
-  );
-
-  // Si marca la familia completa como confirmada o no_asiste, sincronizamos sus integrantes
-  let invitadosActualizados = invitados;
-  if (nuevoEstado === 'confirmado' || nuevoEstado === 'no_asiste') {
-    const confirmedValue = nuevoEstado === 'confirmado';
-    invitadosActualizados = invitados.map((inv) =>
-      inv.familia_id === familiaId ? { ...inv, confirmado: confirmedValue } : inv
-    );
+  if (row.notas) {
+    try {
+      const parsed = JSON.parse(row.notas);
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.integrantes)) {
+        return {
+          texto: parsed.texto || '',
+          telefono_whatsapp: parsed.telefono_whatsapp || '',
+          estado: parsed.estado || fallbackEstado,
+          integrantes: parsed.integrantes.map((inv) => ({
+            id: inv.id || generateLocalId(),
+            familia_id: row.id,
+            nombre: inv.nombre || 'Invitado',
+            tipo_menu: inv.tipo_menu || 'normal',
+            confirmado: Boolean(inv.confirmado),
+          })),
+        };
+      }
+    } catch {
+      // notas en texto plano (creado manualmente en Supabase Studio)
+    }
   }
 
-  saveCollection(FAMILIAS_KEY, familiasActualizadas);
-  saveCollection(INVITADOS_KEY, invitadosActualizados);
+  const integrantesFallback = Array.from({ length: cantidadBase }, (_, idx) => ({
+    id: `${row.id}-${idx + 1}`,
+    familia_id: row.id,
+    nombre: cantidadBase === 1 ? row.nombre : `${row.nombre} #${idx + 1}`,
+    tipo_menu: 'normal',
+    confirmado: fallbackConfirmado,
+  }));
+
+  return {
+    texto: typeof row.notas === 'string' ? row.notas : '',
+    telefono_whatsapp: '',
+    estado: fallbackEstado,
+    integrantes: integrantesFallback,
+  };
 };
 
-export const toggleConfirmadoInvitado = (invitadoId) => {
-  const invitados = getCollection(INVITADOS_KEY, []);
-  const familias = getCollection(FAMILIAS_KEY, []);
-
-  const objetivo = invitados.find((i) => i.id === invitadoId);
-  if (!objetivo) return;
-
-  const invitadosActualizados = invitados.map((i) =>
-    i.id === invitadoId ? { ...i, confirmado: !i.confirmado } : i
-  );
-
-  // Recalcular estado automático de la familia según sus integrantes
-  const delGrupo = invitadosActualizados.filter((i) => i.familia_id === objetivo.familia_id);
-  const todosConfirmados = delGrupo.length > 0 && delGrupo.every((i) => i.confirmado);
-  const algunoConfirmado = delGrupo.some((i) => i.confirmado);
-
-  const nuevoEstadoFamilia = todosConfirmados
-    ? 'confirmado'
-    : algunoConfirmado
-      ? 'pendiente'
-      : 'pendiente';
-
-  const familiasActualizadas = familias.map((f) =>
-    f.id === objetivo.familia_id ? { ...f, estado: nuevoEstadoFamilia } : f
-  );
-
-  saveCollection(INVITADOS_KEY, invitadosActualizados);
-  saveCollection(FAMILIAS_KEY, familiasActualizadas);
+const normalizarFamiliaRow = (row) => {
+  const meta = parseNotasFamilia(row);
+  return {
+    id: row.id,
+    evento_id: row.evento_id,
+    mesa_id: row.mesa_id || null,
+    nombre: row.nombre,
+    cantidad: meta.integrantes.length || Number(row.cantidad || 1),
+    confirmado: Boolean(row.confirmado),
+    estado: meta.estado,
+    telefono_whatsapp: meta.telefono_whatsapp,
+    notas: meta.texto,
+    invitados: meta.integrantes,
+    created_at: row.created_at,
+  };
 };
 
-export const eliminarFamilia = (familiaId) => {
-  const familias = getCollection(FAMILIAS_KEY, []).filter((f) => f.id !== familiaId);
-  const invitados = getCollection(INVITADOS_KEY, []).filter((i) => i.familia_id !== familiaId);
-  saveCollection(FAMILIAS_KEY, familias);
-  saveCollection(INVITADOS_KEY, invitados);
+const serializarNotasFamilia = ({ texto = '', telefono_whatsapp = '', estado = 'pendiente', integrantes = [] }) =>
+  JSON.stringify({
+    texto: texto.trim(),
+    telefono_whatsapp: telefono_whatsapp.trim(),
+    estado,
+    integrantes: integrantes.map((inv) => ({
+      id: inv.id || generateLocalId(),
+      nombre: inv.nombre.trim(),
+      tipo_menu: inv.tipo_menu || 'normal',
+      confirmado: Boolean(inv.confirmado),
+    })),
+  });
+
+export const getFamiliasConInvitados = async (eventoId = getActiveEventoId()) => {
+  if (!eventoId) return [];
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('evento_id', eventoId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error leyendo invitados:', error.message);
+    return [];
+  }
+
+  return (data || []).map(normalizarFamiliaRow);
+};
+
+export const getFamilias = async (eventoId = getActiveEventoId()) => {
+  return getFamiliasConInvitados(eventoId);
+};
+
+export const getInvitados = async (eventoId = getActiveEventoId()) => {
+  const familias = await getFamiliasConInvitados(eventoId);
+  return familias.flatMap((f) => f.invitados);
+};
+
+export const crearFamilia = async ({
+  nombre,
+  telefono_whatsapp = '',
+  mesa_id = null,
+  notas = '',
+  integrantes = [],
+  estado = 'pendiente',
+  evento_id = getActiveEventoId(),
+}) => {
+  if (!evento_id) throw new Error('No hay un evento activo.');
+
+  const integrantesLimpios = integrantes
+    .filter((i) => i.nombre && i.nombre.trim())
+    .map((i) => ({
+      id: i.id || generateLocalId(),
+      nombre: i.nombre.trim(),
+      tipo_menu: i.tipo_menu || 'normal',
+      confirmado: estado === 'confirmado' ? true : Boolean(i.confirmado),
+    }));
+
+  // Si no cargó nombres individuales, creamos 1 integrante con el nombre del grupo
+  const listaFinal =
+    integrantesLimpios.length > 0
+      ? integrantesLimpios
+      : [
+          {
+            id: generateLocalId(),
+            nombre: nombre.trim(),
+            tipo_menu: 'normal',
+            confirmado: estado === 'confirmado',
+          },
+        ];
+
+  const confirmadoGeneral =
+    estado === 'confirmado' || (listaFinal.length > 0 && listaFinal.every((i) => i.confirmado));
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .insert({
+      evento_id,
+      mesa_id: mesa_id || null,
+      nombre: nombre.trim(),
+      cantidad: listaFinal.length,
+      confirmado: confirmadoGeneral,
+      notas: serializarNotasFamilia({
+        texto: notas,
+        telefono_whatsapp,
+        estado: confirmadoGeneral ? 'confirmado' : estado,
+        integrantes: listaFinal,
+      }),
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo agregar la familia.');
+  }
+
+  await registrarActividad({
+    evento_id,
+    accion: 'agregó invitados',
+    detalle: `${nombre.trim()} (${listaFinal.length} pers.)`,
+  });
+
+  return normalizarFamiliaRow(data);
+};
+
+export const actualizarEstadoFamilia = async (familiaId, nuevoEstado) => {
+  const { data: row, error: fetchError } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('id', familiaId)
+    .single();
+
+  if (fetchError || !row) return null;
+
+  const actual = normalizarFamiliaRow(row);
+  let integrantesActualizados = actual.invitados;
+
+  if (nuevoEstado === 'confirmado' || nuevoEstado === 'no_asiste') {
+    const val = nuevoEstado === 'confirmado';
+    integrantesActualizados = actual.invitados.map((inv) => ({ ...inv, confirmado: val }));
+  }
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({
+      confirmado: nuevoEstado === 'confirmado',
+      notas: serializarNotasFamilia({
+        texto: actual.notas,
+        telefono_whatsapp: actual.telefono_whatsapp,
+        estado: nuevoEstado,
+        integrantes: integrantesActualizados,
+      }),
+    })
+    .eq('id', familiaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo actualizar el estado de la familia.');
+  }
+
+  await registrarActividad({
+    evento_id: row.evento_id,
+    accion: 'cambió asistencia',
+    detalle: `${actual.nombre} → ${nuevoEstado.replace('_', ' ')}`,
+  });
+
+  return normalizarFamiliaRow(data);
+};
+
+export const toggleConfirmadoInvitado = async (familiaId, invitadoId) => {
+  const { data: row, error: fetchError } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('id', familiaId)
+    .single();
+
+  if (fetchError || !row) return null;
+
+  const actual = normalizarFamiliaRow(row);
+  let invitadoNombre = '';
+  let nuevoValor = false;
+
+  const integrantesActualizados = actual.invitados.map((inv) => {
+    if (inv.id !== invitadoId) return inv;
+    invitadoNombre = inv.nombre;
+    nuevoValor = !inv.confirmado;
+    return { ...inv, confirmado: nuevoValor };
+  });
+
+  const todosConfirmados =
+    integrantesActualizados.length > 0 && integrantesActualizados.every((i) => i.confirmado);
+  const nuevoEstadoFamilia = todosConfirmados ? 'confirmado' : 'pendiente';
+
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({
+      confirmado: todosConfirmados,
+      notas: serializarNotasFamilia({
+        texto: actual.notas,
+        telefono_whatsapp: actual.telefono_whatsapp,
+        estado: nuevoEstadoFamilia,
+        integrantes: integrantesActualizados,
+      }),
+    })
+    .eq('id', familiaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo actualizar la confirmación.');
+  }
+
+  await registrarActividad({
+    evento_id: row.evento_id,
+    accion: nuevoValor ? 'confirmó invitado' : 'marcó pendiente',
+    detalle: `${invitadoNombre || actual.nombre} (${actual.nombre})`,
+  });
+
+  return normalizarFamiliaRow(data);
+};
+
+export const eliminarFamilia = async (familiaId, nombreFamilia = '') => {
+  const { data: row } = await supabase
+    .from('invitados')
+    .select('evento_id, nombre')
+    .eq('id', familiaId)
+    .maybeSingle();
+
+  const { error } = await supabase.from('invitados').delete().eq('id', familiaId);
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo eliminar la familia.');
+  }
+
+  await registrarActividad({
+    evento_id: row?.evento_id || getActiveEventoId(),
+    accion: 'eliminó invitados',
+    detalle: nombreFamilia || row?.nombre || 'Grupo eliminado',
+  });
 };

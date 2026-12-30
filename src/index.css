@@ -57,6 +57,15 @@ button {
   }
 }
 
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Hoja de impresión A4 (oculta en pantalla, única visible al imprimir) */
 .print-only-sheet {
   display: none;

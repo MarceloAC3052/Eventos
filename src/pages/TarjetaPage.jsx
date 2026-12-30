@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
-  getEvento,
   actualizarEvento,
   getMensajeBase,
   guardarMensajeBase,
@@ -28,8 +27,6 @@ import {
   formatearFechaLarga,
   MENSAJE_BASE_DEFAULT,
 } from '../services/eventoService';
-import { getFamiliasConInvitados } from '../services/invitadosService';
-import { getMesas } from '../services/mesasService';
 
 const PLACEHOLDERS = [
   '{familia}',
@@ -79,14 +76,11 @@ const CASA_THEME_MAP = {
   },
 };
 
-export default function TarjetaPage({ onDataChange }) {
-  const evento = getEvento();
-  const familias = getFamiliasConInvitados();
-  const mesas = getMesas();
-
+export default function TarjetaPage({ evento = null, familias = [], mesas = [], onDataChange }) {
   const [familiaId, setFamiliaId] = useState(() => familias[0]?.id || '');
   const [copiado, setCopiado] = useState(false);
   const [descargado, setDescargado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
   // Modal editar mensaje base
   const [modalMensaje, setModalMensaje] = useState(false);
@@ -178,15 +172,23 @@ export default function TarjetaPage({ onDataChange }) {
   const inicial = (evento?.nombre_quinceanera || 'S').trim().charAt(0).toUpperCase() || 'S';
 
   const abrirModalMensaje = () => {
-    setMensajeDraft(getMensajeBase());
+    setMensajeDraft(getMensajeBase(evento));
     setModalMensaje(true);
   };
 
-  const handleGuardarMensaje = (e) => {
+  const handleGuardarMensaje = async (e) => {
     e.preventDefault();
-    guardarMensajeBase(mensajeDraft);
-    setModalMensaje(false);
-    onDataChange();
+    if (guardando) return;
+    setGuardando(true);
+    try {
+      await guardarMensajeBase(mensajeDraft, evento?.id);
+      setModalMensaje(false);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al guardar el mensaje.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const abrirModalEvento = () => {
@@ -202,14 +204,22 @@ export default function TarjetaPage({ onDataChange }) {
     setModalEvento(true);
   };
 
-  const handleGuardarEvento = (e) => {
+  const handleGuardarEvento = async (e) => {
     e.preventDefault();
-    actualizarEvento({
-      ...formEvento,
-      presupuesto_total: Number(formEvento.presupuesto_total) || 0,
-    });
-    setModalEvento(false);
-    onDataChange();
+    if (guardando) return;
+    setGuardando(true);
+    try {
+      await actualizarEvento({
+        ...formEvento,
+        presupuesto_total: Number(formEvento.presupuesto_total) || 0,
+      });
+      setModalEvento(false);
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al actualizar el evento.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const iniciarRevelacionSombrero = () => {

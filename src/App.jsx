@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
   Users,
@@ -12,20 +12,28 @@ import {
   Settings,
   X,
   User,
-  Trash2,
+  LogOut,
+  Copy,
+  Check,
+  Activity,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import { hpTheme } from './theme/harryPotterTheme';
+import { supabase } from './lib/supabase';
 import { cargarDatosDePrueba } from './services/seedService';
 import {
+  getActiveEventoId,
   getEvento,
   getPerfil,
   reiniciarConfiguracion,
 } from './services/eventoService';
-import { getMesasConOcupacion } from './services/mesasService';
-import { getFamilias, getInvitados } from './services/invitadosService';
-import { getProveedores, getCuotas } from './services/pagosService';
+import { calcularMesasConOcupacion, getMesas } from './services/mesasService';
+import { getFamiliasConInvitados } from './services/invitadosService';
+import { getProveedoresConCuotas } from './services/pagosService';
 import { getInsumos } from './services/insumosService';
 import { getTareas } from './services/tareasService';
+import { getActividadReciente } from './services/actividadService';
 
 import Onboarding from './components/Onboarding';
 import InstallAppButton from './components/InstallAppButton';
@@ -54,7 +62,20 @@ const formatARS = (valor = 0) =>
     maximumFractionDigits: 0,
   }).format(valor);
 
+const formatFechaHoraCorta = (iso) => {
+  if (!iso) return '';
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return '';
+  return new Intl.DateTimeFormat('es-AR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(fecha);
+};
+
 function App() {
+  // 1. Vista pública de Pase Mágico (?pase=1): no pide Onboarding ni muestra barra inferior
   const [pasePublico] = useState(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -73,64 +94,228 @@ function App() {
   });
 
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [refreshKey, setRefreshKey] = useState(0);
   const [ajustesAbierto, setAjustesAbierto] = useState(false);
+  const [codigoCopiado, setCodigoCopiado] = useState(false);
+  const [sessionVersion, setSessionVersion] = useState(0);
+  const [cargandoInicial, setCargandoInicial] = useState(() =>
+    Boolean(getPerfil() && getActiveEventoId())
+  );
+  const [sincronizando, setSincronizando] = useState(false);
+  const [cargandoDemo, setCargandoDemo] = useState(false);
+
   const [hoyBase] = useState(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
   });
 
-  const handleDataChange = () => setRefreshKey((k) => k + 1);
+  const [data, setData] = useState({
+    evento: null,
+    mesas: [],
+    familias: [],
+    proveedores: [],
+    insumos: [],
+    tareas: [],
+    actividad: [],
+  });
 
-  const data = useMemo(() => {
-    void refreshKey;
-    const perfil = getPerfil();
-    const evento = getEvento();
-    const mesas = getMesasConOcupacion();
-    const familias = getFamilias();
-    const invitados = getInvitados();
-    const proveedores = getProveedores();
-    const cuotas = getCuotas();
-    const insumos = getInsumos();
-    const tareas = getTareas();
+  const perfil = useMemo(() => {
+    void sessionVersion;
+    return getPerfil();
+  }, [sessionVersion]);
 
-    return { perfil, evento, mesas, familias, invitados, proveedores, cuotas, insumos, tareas };
-  }, [refreshKey]);
+  const activeEventoId = useMemo(() => {
+    void sessionVersion;
+    return getActiveEventoId();
+  }, [sessionVersion]);
 
-  const handleResetSeed = () => {
-    if (
-      window.confirm(
-        '¿Cargar los datos de prueba iniciales? Se reemplazarán los datos actuales.'
-      )
-    ) {
-      cargarDatosDePrueba(true);
-      setAjustesAbierto(false);
-      setActiveTab('dashboard');
-      setRefreshKey((k) => k + 1);
+  const cargarTodo = useCallback(
+    async ({ silencioso = false } = {}) => {
+      if (pasePublico) return;
+      const eventoId = getActiveEventoId();
+      if (!eventoId) {
+        setData({
+          evento: null,
+          mesas: [],
+          familias: [],
+          proveedores: [],
+          insumos: [],
+          tareas: [],
+          actividad: [],
+        });
+        setCargandoInicial(false);
+        return;
+      }
+
+      if (silencioso) {
+        setSincronizando(true);
+      } else {
+        setCargandoInicial(true);
+      }
+
+      try {
+        const [evento, mesas, familias, proveedores, insumos, tareas, actividad] =
+          await Promise.all([
+            getEvento(eventoId),
+            getMesas(eventoId),
+            getFamiliasConInvitados(eventoId),
+            getProveedoresConCuotas(eventoId),
+            getInsumos(eventoId),
+            getTareas(eventoId),
+            getActividadReciente(eventoId, 12),
+          ]);
+
+        if (!evento) {
+          // El evento guardado en sesión ya no existe en Supabase
+          reiniciarConfiguracion();
+          setSessionVersion((v) => v + 1);
+          return;
+        }
+
+        setData({
+          evento,
+          mesas,
+          familias,
+          proveedores,
+          insumos,
+          tareas,
+          actividad,
+        });
+      } catch (err) {
+        console.error('Error sincronizando con Supabase:', err);
+      } finally {
+        setCargandoInicial(false);
+        setSincronizando(false);
+      }
+    },
+    [pasePublico]
+  );
+
+  // Carga inicial cuando cambia el evento activo
+  useEffect(() => {
+    if (pasePublico || !perfil || !activeEventoId) return undefined;
+    let cancelado = false;
+    Promise.resolve().then(() => {
+      if (!cancelado) {
+        cargarTodo({ silencioso: false });
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [pasePublico, perfil, activeEventoId, cargarTodo]);
+
+  // Suscripción en tiempo real a cambios de cualquier familiar en Supabase
+  useEffect(() => {
+    if (pasePublico || !activeEventoId) return undefined;
+
+    const tablasConEventoId = [
+      'mesas',
+      'invitados',
+      'proveedores',
+      'menu_items',
+      'tareas',
+      'actividad',
+    ];
+
+    let channel = supabase.channel(`evento-live-${activeEventoId}`).on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'eventos',
+        filter: `id=eq.${activeEventoId}`,
+      },
+      () => {
+        cargarTodo({ silencioso: true });
+      }
+    );
+
+    tablasConEventoId.forEach((table) => {
+      channel = channel.on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table,
+          filter: `evento_id=eq.${activeEventoId}`,
+        },
+        () => {
+          cargarTodo({ silencioso: true });
+        }
+      );
+    });
+
+    channel.subscribe();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        cargarTodo({ silencioso: true });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      supabase.removeChannel(channel);
+    };
+  }, [pasePublico, activeEventoId, cargarTodo]);
+
+  const handleDataChange = useCallback(async () => {
+    await cargarTodo({ silencioso: true });
+  }, [cargarTodo]);
+
+  const handleCopiarCodigo = async () => {
+    const cod = data.evento?.codigo;
+    if (!cod) return;
+    try {
+      await navigator.clipboard.writeText(cod);
+      setCodigoCopiado(true);
+      setTimeout(() => setCodigoCopiado(false), 2000);
+    } catch {
+      window.prompt('Copiá el código familiar:', cod);
     }
   };
 
-  const handleLoadDemoFromOnboarding = () => {
-    cargarDatosDePrueba(true);
-    setActiveTab('dashboard');
-    setRefreshKey((k) => k + 1);
+  const handleCargarDemoEnEvento = async () => {
+    if (
+      !window.confirm(
+        '¿Agregar datos de ejemplo (invitados, proveedores, menú y tareas) a este evento?'
+      )
+    ) {
+      return;
+    }
+    setCargandoDemo(true);
+    try {
+      await cargarDatosDePrueba(activeEventoId);
+      setAjustesAbierto(false);
+      await cargarTodo({ silencioso: true });
+    } catch (err) {
+      window.alert(err?.message || 'Error al cargar datos de ejemplo.');
+    } finally {
+      setCargandoDemo(false);
+    }
   };
 
-  const handleReiniciarConfiguracion = () => {
+  const handleSalirDelEvento = () => {
     if (
       window.confirm(
-        '¿Reiniciar toda la configuración local? Se borrarán los datos cargados y volverás a la pantalla de bienvenida.'
+        '¿Desconectar este celular del evento actual? Los datos siguen guardados en la nube para el resto de la familia.'
       )
     ) {
       reiniciarConfiguracion();
       setAjustesAbierto(false);
       setActiveTab('dashboard');
-      setRefreshKey((k) => k + 1);
+      setSessionVersion((v) => v + 1);
     }
   };
 
-  // Cálculos del Dashboard
+  // Cálculos derivados
+  const mesasConOcupacion = useMemo(
+    () => calcularMesasConOcupacion(data.mesas, data.familias),
+    [data.mesas, data.familias]
+  );
+
   const diasRestantes = useMemo(() => {
     if (!data.evento?.fecha) return 0;
     const fechaEvento = new Date(`${data.evento.fecha}T00:00:00`);
@@ -138,32 +323,54 @@ function App() {
     return diff > 0 ? diff : 0;
   }, [data.evento, hoyBase]);
 
-  // Si la URL incluye ?pase=1, mostrar directamente el Pase Mágico sin Onboarding ni barra inferior
+  // Si la URL incluye ?pase=1, mostrar directamente el Pase Mágico
   if (pasePublico) {
     return <PaseMagicoView pase={pasePublico} />;
   }
 
-  // Si todavía no hay perfil o evento configurado, mostrar pantalla de Onboarding
-  if (!data.perfil || !data.evento) {
+  // Si todavía no hay perfil o evento activo en sesión, mostrar Onboarding
+  if (!perfil || !activeEventoId) {
     return (
       <Onboarding
         onComplete={() => {
           setActiveTab('dashboard');
-          setRefreshKey((k) => k + 1);
+          setSessionVersion((v) => v + 1);
         }}
-        onLoadDemo={handleLoadDemoFromOnboarding}
       />
     );
   }
 
-  const totalInvitados = data.invitados.length;
-  const confirmados = data.invitados.filter((i) => i.confirmado).length;
+  // Pantalla de carga inicial desde Supabase
+  if (cargandoInicial && !data.evento) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: `radial-gradient(circle at top, #1b2238 0%, ${hpTheme.colors.bgPrimary} 60%)`,
+          color: hpTheme.colors.goldLight,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          padding: '24px',
+        }}
+      >
+        <Loader2 size={32} color={hpTheme.colors.gold} style={{ animation: 'spin 1s linear infinite' }} />
+        <p style={{ fontFamily: hpTheme.fonts.heading, fontSize: '1.05rem' }}>
+          Sincronizando el Gran Comedor...
+        </p>
+      </div>
+    );
+  }
+
+  const todosInvitados = data.familias.flatMap((f) => f.invitados);
+  const totalInvitados = todosInvitados.length;
+  const confirmados = todosInvitados.filter((i) => i.confirmado).length;
   const pendientes = totalInvitados - confirmados;
 
   const totalPresupuesto = Number(data.evento?.presupuesto_total || 0);
-  const totalPagado = data.cuotas
-    .filter((c) => c.pagado)
-    .reduce((acc, c) => acc + Number(c.monto || 0), 0);
+  const totalPagado = data.proveedores.reduce((acc, p) => acc + Number(p.pagado || 0), 0);
   const saldoPendiente = Math.max(totalPresupuesto - totalPagado, 0);
   const porcentajePagado =
     totalPresupuesto > 0 ? Math.min(Math.round((totalPagado / totalPresupuesto) * 100), 100) : 0;
@@ -205,22 +412,48 @@ function App() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            gap: '10px',
+            flexWrap: 'wrap',
           }}
         >
-          <div>
-            <h1
-              style={{
-                fontFamily: hpTheme.fonts.heading,
-                color: hpTheme.colors.gold,
-                fontSize: '1.25rem',
-                letterSpacing: '0.04em',
-              }}
-            >
-              Mis 15 · {data.evento?.nombre_quinceanera || 'Evento'}
-            </h1>
-            <p style={{ color: hpTheme.colors.textMuted, fontSize: '0.78rem', marginTop: '2px' }}>
-              {data.evento?.salon || 'El Gran Comedor'} · {data.perfil.nombre} ({data.perfil.rol})
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h1
+                style={{
+                  fontFamily: hpTheme.fonts.heading,
+                  color: hpTheme.colors.gold,
+                  fontSize: '1.22rem',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                Mis 15 · {data.evento?.nombre_quinceanera || 'Evento'}
+              </h1>
+              {data.evento?.codigo && (
+                <button
+                  type="button"
+                  onClick={handleCopiarCodigo}
+                  title="Tocar para copiar el código familiar"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+                    color: hpTheme.colors.goldLight,
+                    border: `1px solid ${hpTheme.colors.borderGold}`,
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  {codigoCopiado ? <Check size={11} /> : <Copy size={11} />}
+                  {codigoCopiado ? 'Copiado' : data.evento.codigo}
+                </button>
+              )}
+            </div>
+            <p style={{ color: hpTheme.colors.textMuted, fontSize: '0.76rem', marginTop: '2px' }}>
+              {data.evento?.salon || 'El Gran Comedor'} · {perfil.nombre} ({perfil.rol})
             </p>
           </div>
 
@@ -228,8 +461,29 @@ function App() {
             <InstallAppButton label="Instalar app" />
 
             <button
+              type="button"
+              onClick={() => cargarTodo({ silencioso: true })}
+              title="Actualizar datos desde la nube"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: 'transparent',
+                color: hpTheme.colors.goldLight,
+                border: `1px solid ${hpTheme.colors.borderGold}`,
+                borderRadius: '10px',
+                padding: '7px 9px',
+              }}
+            >
+              <RefreshCw
+                size={14}
+                style={sincronizando ? { animation: 'spin 1s linear infinite' } : undefined}
+              />
+            </button>
+
+            <button
               onClick={() => setAjustesAbierto(true)}
-              title="Ajustes y configuración"
+              title="Ajustes y código familiar"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -299,7 +553,7 @@ function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: hpTheme.colors.goldLight }}>
                   <CalendarDays size={18} />
                   <span style={{ fontSize: '0.9rem' }}>
-                    {data.evento?.fecha} · {data.evento?.hora} hs
+                    {data.evento?.fecha || 'A confirmar'} · {data.evento?.hora || '21:00'} hs
                   </span>
                 </div>
                 <button
@@ -388,7 +642,7 @@ function App() {
                   <span style={{ color: hpTheme.colors.textMuted, fontSize: '0.85rem' }}>Mesas mágicas</span>
                   <Armchair size={18} color={hpTheme.colors.gold} />
                 </div>
-                <div style={{ fontSize: '1.7rem', fontWeight: 700 }}>{data.mesas.length}</div>
+                <div style={{ fontSize: '1.7rem', fontWeight: 700 }}>{mesasConOcupacion.length}</div>
                 <p style={{ color: hpTheme.colors.textMuted, fontSize: '0.8rem', marginTop: '8px' }}>
                   {data.familias.length} familias / grupos cargados
                 </p>
@@ -416,12 +670,12 @@ function App() {
                   Casas &amp; Mesas
                 </h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {data.mesas.length === 0 ? (
+                  {mesasConOcupacion.length === 0 ? (
                     <p style={{ color: hpTheme.colors.textMuted, fontSize: '0.88rem' }}>
                       Aún no creaste mesas. Podés agregarlas desde la pestaña Mesas.
                     </p>
                   ) : (
-                    data.mesas.map((mesa) => (
+                    mesasConOcupacion.map((mesa) => (
                       <div
                         key={mesa.id}
                         style={{
@@ -501,15 +755,117 @@ function App() {
                 </div>
               </div>
             </section>
+
+            {/* Últimos movimientos familiares (tabla actividad) */}
+            <section style={cardStyle}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Activity size={17} color={hpTheme.colors.gold} />
+                  <h2
+                    style={{
+                      fontFamily: hpTheme.fonts.heading,
+                      fontSize: '1rem',
+                      color: hpTheme.colors.gold,
+                    }}
+                  >
+                    Últimos Movimientos
+                  </h2>
+                </div>
+                <span style={{ fontSize: '0.74rem', color: hpTheme.colors.textMuted }}>
+                  En tiempo real
+                </span>
+              </div>
+
+              {data.actividad.length === 0 ? (
+                <p style={{ color: hpTheme.colors.textMuted, fontSize: '0.86rem' }}>
+                  Los cambios que haga la familia aparecerán acá al instante.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {data.actividad.slice(0, 8).map((item) => (
+                    <div
+                      key={item.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        backgroundColor: hpTheme.colors.bgSecondary,
+                        borderRadius: '10px',
+                        padding: '9px 12px',
+                        border: '1px solid rgba(255,255,255,0.05)',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.83rem', lineHeight: 1.4 }}>
+                        <strong style={{ color: hpTheme.colors.goldLight }}>{item.usuario}</strong>{' '}
+                        <span style={{ color: hpTheme.colors.textSecondary }}>{item.accion}</span>
+                        {item.detalle && (
+                          <span style={{ color: hpTheme.colors.textPrimary }}>
+                            : {item.detalle}
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          color: hpTheme.colors.textMuted,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {formatFechaHoraCorta(item.created_at)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
         )}
 
-        {activeTab === 'invitados' && <InvitadosPage onDataChange={handleDataChange} />}
-        {activeTab === 'mesas' && <MesasPage onDataChange={handleDataChange} />}
-        {activeTab === 'pagos' && <PagosPage onDataChange={handleDataChange} />}
-        {activeTab === 'insumos' && <InsumosPage onDataChange={handleDataChange} />}
-        {activeTab === 'tarjeta' && <TarjetaPage onDataChange={handleDataChange} />}
-        {activeTab === 'tareas' && <TareasPage onDataChange={handleDataChange} />}
+        {activeTab === 'invitados' && (
+          <InvitadosPage
+            familias={data.familias}
+            mesas={data.mesas}
+            evento={data.evento}
+            onDataChange={handleDataChange}
+          />
+        )}
+        {activeTab === 'mesas' && (
+          <MesasPage
+            mesas={mesasConOcupacion}
+            familias={data.familias}
+            onDataChange={handleDataChange}
+          />
+        )}
+        {activeTab === 'pagos' && (
+          <PagosPage
+            proveedores={data.proveedores}
+            evento={data.evento}
+            onDataChange={handleDataChange}
+          />
+        )}
+        {activeTab === 'insumos' && (
+          <InsumosPage insumos={data.insumos} onDataChange={handleDataChange} />
+        )}
+        {activeTab === 'tarjeta' && (
+          <TarjetaPage
+            evento={data.evento}
+            familias={data.familias}
+            mesas={data.mesas}
+            onDataChange={handleDataChange}
+          />
+        )}
+        {activeTab === 'tareas' && (
+          <TareasPage tareas={data.tareas} onDataChange={handleDataChange} />
+        )}
       </main>
 
       {/* Modal de Ajustes */}
@@ -532,7 +888,7 @@ function App() {
             style={{
               ...cardStyle,
               width: '100%',
-              maxWidth: '410px',
+              maxWidth: '420px',
               display: 'flex',
               flexDirection: 'column',
               gap: '14px',
@@ -540,7 +896,7 @@ function App() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontFamily: hpTheme.fonts.heading, color: hpTheme.colors.gold }}>
-                Ajustes
+                Ajustes y Código Familiar
               </h3>
               <button
                 type="button"
@@ -579,18 +935,73 @@ function App() {
               </div>
               <div>
                 <p style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                  {data.perfil.nombre} · {data.perfil.rol}
+                  {perfil.nombre} · {perfil.rol}
                 </p>
                 <p style={{ fontSize: '0.76rem', color: hpTheme.colors.textMuted }}>
-                  15 años de {data.evento.nombre_quinceanera} ({data.evento.fecha || 'sin fecha'})
+                  15 años de {data.evento?.nombre_quinceanera} ({data.evento?.fecha || 'sin fecha'})
                 </p>
               </div>
             </div>
 
+            {/* Código para compartir con la familia */}
+            {data.evento?.codigo && (
+              <div
+                style={{
+                  backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                  border: `1px solid ${hpTheme.colors.gold}`,
+                  borderRadius: '11px',
+                  padding: '12px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <p style={{ fontSize: '0.72rem', color: hpTheme.colors.textMuted }}>
+                    Código para compartir con la familia:
+                  </p>
+                  <p
+                    style={{
+                      fontFamily: hpTheme.fonts.heading,
+                      fontSize: '1.2rem',
+                      color: hpTheme.colors.goldLight,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      marginTop: '2px',
+                    }}
+                  >
+                    {data.evento.codigo}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopiarCodigo}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    backgroundColor: hpTheme.colors.gold,
+                    color: hpTheme.colors.bgPrimary,
+                    border: 'none',
+                    borderRadius: '9px',
+                    padding: '8px 12px',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {codigoCopiado ? <Check size={14} /> : <Copy size={14} />}
+                  {codigoCopiado ? 'Copiado' : 'Copiar'}
+                </button>
+              </div>
+            )}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
                 type="button"
-                onClick={handleResetSeed}
+                disabled={cargandoDemo}
+                onClick={handleCargarDemoEnEvento}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -603,15 +1014,16 @@ function App() {
                   padding: '11px 14px',
                   fontSize: '0.85rem',
                   fontWeight: 600,
+                  opacity: cargandoDemo ? 0.65 : 1,
                 }}
               >
                 <RotateCcw size={15} />
-                Cargar datos de prueba (Demo)
+                {cargandoDemo ? 'Cargando datos de ejemplo...' : 'Cargar datos de ejemplo (Demo)'}
               </button>
 
               <button
                 type="button"
-                onClick={handleReiniciarConfiguracion}
+                onClick={handleSalirDelEvento}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -626,8 +1038,8 @@ function App() {
                   fontWeight: 600,
                 }}
               >
-                <Trash2 size={15} />
-                Reiniciar configuración
+                <LogOut size={15} />
+                Cambiar de evento / Reiniciar sesión
               </button>
             </div>
           </div>

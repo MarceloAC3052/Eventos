@@ -101,6 +101,21 @@ export default function InvitacionPublicaView() {
 
   useEffect(() => {
     const audio = audioRef.current;
+    if (audio) {
+      audio.volume = 0.4;
+      audio.loop = true;
+      try {
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            // Autoplay bloqueado por el navegador móvil; arrancará al tocar el sobre/sello
+          });
+        }
+      } catch {
+        // Silencioso para evitar errores en consola
+      }
+    }
+
     return () => {
       if (timerAperturaRef.current) clearTimeout(timerAperturaRef.current);
       if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
@@ -115,13 +130,18 @@ export default function InvitacionPublicaView() {
     if (!audio) return;
     audio.volume = 0.4;
     audio.loop = true;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => setMusicaActiva(true))
-        .catch(() => setMusicaActiva(false));
-    } else {
-      setMusicaActiva(true);
+    if (!audio.paused) return;
+    try {
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => setMusicaActiva(true))
+          .catch(() => setMusicaActiva(false));
+      } else {
+        setMusicaActiva(true);
+      }
+    } catch {
+      setMusicaActiva(false);
     }
   };
 
@@ -283,6 +303,33 @@ export default function InvitacionPublicaView() {
     <>
       {audioElement}
 
+      {/* Botón flotante discreto para pausar / reactivar la música */}
+      <button
+        type="button"
+        onClick={handleToggleMusica}
+        aria-label={musicaActiva ? 'Pausar música de fondo' : 'Activar música de fondo'}
+        title={musicaActiva ? 'Silenciar música' : 'Activar música'}
+        style={{
+          position: 'fixed',
+          top: '14px',
+          right: '14px',
+          zIndex: 52,
+          width: '42px',
+          height: '42px',
+          borderRadius: '999px',
+          backgroundColor: 'rgba(38, 18, 11, 0.82)',
+          backdropFilter: 'blur(6px)',
+          border: '1px solid rgba(212, 175, 55, 0.65)',
+          color: musicaActiva ? '#F3E5AB' : 'rgba(243, 229, 171, 0.55)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
+        }}
+      >
+        {musicaActiva ? <Volume2 size={19} /> : <VolumeX size={19} />}
+      </button>
+
       {/* ESTADO 1: SOBRE CERRADO / ABRIENDO */}
       {faseSobre !== 'abierta' ? (
         <div style={envelopeWrapperStyle}>
@@ -297,7 +344,7 @@ export default function InvitacionPublicaView() {
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '22px',
+              gap: '24px',
             }}
           >
             <div style={{ textAlign: 'center' }}>
@@ -398,49 +445,19 @@ export default function InvitacionPublicaView() {
               </button>
             </div>
 
-            <div
+            <p
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '10px',
-                opacity: faseSobre === 'abriendo' ? 0 : 1,
+                fontFamily: "'Cormorant Garamond', Georgia, serif",
+                fontSize: '1.12rem',
+                letterSpacing: '0.05em',
+                color: '#F3E5AB',
+                textAlign: 'center',
+                opacity: faseSobre === 'abriendo' ? 0 : 0.92,
                 transition: 'opacity 0.35s ease',
               }}
             >
-              <button
-                type="button"
-                onClick={handleAbrirSobre}
-                className="hp-gold-metal-btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  borderRadius: '999px',
-                  padding: '12px 28px',
-                  fontFamily: hpTheme.fonts.heading,
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.1em',
-                  textTransform: 'uppercase',
-                }}
-              >
-                <Sparkles size={16} />
-                Abrir invitación
-              </button>
-
-              <p
-                style={{
-                  fontFamily: "'Cormorant Garamond', Georgia, serif",
-                  fontSize: '0.98rem',
-                  letterSpacing: '0.04em',
-                  color: 'rgba(243, 229, 171, 0.82)',
-                }}
-              >
-                Tocá el sello o el botón para abrir con música
-              </p>
-            </div>
+              Tocá el sello para abrir la invitación
+            </p>
           </div>
         </div>
       ) : (
@@ -457,32 +474,6 @@ export default function InvitacionPublicaView() {
             overflowX: 'hidden',
           }}
         >
-          {/* Botón flotante discreto para pausar / reactivar la música */}
-          <button
-            type="button"
-            onClick={handleToggleMusica}
-            aria-label={musicaActiva ? 'Pausar música de fondo' : 'Activar música de fondo'}
-            title={musicaActiva ? 'Silenciar música' : 'Activar música'}
-            style={{
-              position: 'fixed',
-              top: '14px',
-              right: '14px',
-              zIndex: 52,
-              width: '42px',
-              height: '42px',
-              borderRadius: '999px',
-              backgroundColor: 'rgba(38, 18, 11, 0.82)',
-              backdropFilter: 'blur(6px)',
-              border: '1px solid rgba(212, 175, 55, 0.65)',
-              color: musicaActiva ? '#F3E5AB' : 'rgba(243, 229, 171, 0.55)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
-            }}
-          >
-            {musicaActiva ? <Volume2 size={19} /> : <VolumeX size={19} />}
-          </button>
       {/* Aviso flotante de confirmación o alias copiado */}
       {(rsvpExito || aliasCopiado) && (
         <div

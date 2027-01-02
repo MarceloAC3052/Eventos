@@ -14,7 +14,7 @@ export const cargarDatosDePrueba = async (eventoIdExistente = null) => {
     const evento = await crearEventoEnSupabase({
       nombre_quinceanera: 'Sofía',
       fecha: '2027-05-15',
-      hora: '21:00',
+      hora: '22:00',
       salon: 'El Gran Comedor (Salón Real)',
       presupuesto_total: 4500000,
       dress_code: 'Elegante / Toque Mágico opcional',

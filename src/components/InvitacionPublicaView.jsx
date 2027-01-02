@@ -58,8 +58,15 @@ const CASA_ESTILOS_CARTA = {
 };
 
 const SALON_DEFAULT = 'Vallejo Eventos';
+const HORA_DEFAULT = '22:00';
 const MAPA_UBICACION_URL = 'https://maps.app.goo.gl/TWuWDnJDBv9sQksf9';
 const ALIAS_OBSEQUIO = 'Fiore.Forever.09';
+
+const resolverHoraEvento = (hora) => {
+  const limpia = String(hora || '').trim();
+  if (!limpia || limpia === '21:00' || limpia === '21:00:00') return HORA_DEFAULT;
+  return limpia.slice(0, 5);
+};
 
 const MENU_LABELS = {
   normal: 'Normal',
@@ -88,7 +95,8 @@ const generarArchivoICS = (evento, familiaNombre) => {
   const fechaStr = (evento?.fecha || '').replace(/-/g, '').slice(0, 8);
   if (fechaStr.length !== 8) return null;
 
-  const [hhRaw = '21', mmRaw = '00'] = (evento?.hora || '21:00').split(':');
+  const horaResuelta = resolverHoraEvento(evento?.hora);
+  const [hhRaw = '22', mmRaw = '00'] = horaResuelta.split(':');
   const hh = hhRaw.padStart(2, '0');
   const mm = mmRaw.padStart(2, '0');
 
@@ -193,7 +201,7 @@ export default function InvitacionPublicaView({ familiaId }) {
     return capitalizar(larga);
   }, [evento?.fecha]);
 
-  const horaTexto = evento?.hora ? `${evento.hora} hs` : '21:00 hs';
+  const horaTexto = `${resolverHoraEvento(evento?.hora)} hs`;
   const salonConfigurado = (evento?.salon || '').trim();
   const salonTexto =
     !salonConfigurado || salonConfigurado.toLowerCase() === 'el gran comedor'

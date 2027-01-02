@@ -118,7 +118,7 @@ export const generarCodigoEvento = async (nombreQuinceanera = '') => {
 export const crearEventoEnSupabase = async ({
   nombre_quinceanera,
   fecha,
-  hora = '21:00',
+  hora = '22:00',
   salon = 'Vallejo Eventos',
   presupuesto_total = 0,
   dress_code = 'Elegante / Toque Mágico opcional',
@@ -133,7 +133,7 @@ export const crearEventoEnSupabase = async ({
       codigo: codigoFinal,
       nombre_quinceanera: nombre_quinceanera.trim(),
       fecha: normalizarFechaISO(fecha) || null,
-      hora: hora || '21:00',
+      hora: hora || '22:00',
       salon: salon || 'Vallejo Eventos',
       presupuesto: Math.max(0, Number(presupuesto_total) || 0),
       dress_code: dress_code || 'Elegante / Toque Mágico opcional',
@@ -329,7 +329,7 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
     .replaceAll('{familia}', nombreFamilia)
     .replaceAll('{quinceanera}', nombreQuinceanera)
     .replaceAll('{fecha}', fechaFormateada)
-    .replaceAll('{hora}', evento?.hora || '21:00')
+    .replaceAll('{hora}', evento?.hora && evento.hora !== '21:00' ? evento.hora : '22:00')
     .replaceAll('{salon}', evento?.salon || 'Vallejo Eventos')
     .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'A confirmar')
     .replaceAll('{dress_code}', evento?.dress_code || 'Elegante')

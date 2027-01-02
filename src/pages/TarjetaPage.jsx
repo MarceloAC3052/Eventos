@@ -113,7 +113,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
     setFormEvento({
       nombre_quinceanera: evento?.nombre_quinceanera || '',
       fecha: evento?.fecha || '',
-      hora: evento?.hora || '',
+      hora: evento?.hora && evento.hora !== '21:00' ? evento.hora : '22:00',
       salon: evento?.salon || '',
       direccion: evento?.direccion || '',
       dress_code: evento?.dress_code || '',
@@ -552,7 +552,9 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <Clock size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />
-              <span>{evento?.hora || '21:00'} hs</span>
+              <span>
+                {evento?.hora && evento.hora !== '21:00' ? evento.hora : '22:00'} hs
+              </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <MapPin size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />

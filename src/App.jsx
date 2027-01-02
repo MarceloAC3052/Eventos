@@ -546,7 +546,9 @@ function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: hpTheme.colors.goldLight }}>
                   <CalendarDays size={18} />
                   <span style={{ fontSize: '0.9rem' }}>
-                    {data.evento?.fecha || 'A confirmar'} · {data.evento?.hora || '21:00'} hs
+                    {data.evento?.fecha || 'A confirmar'} ·{' '}
+                    {data.evento?.hora && data.evento.hora !== '21:00' ? data.evento.hora : '22:00'}{' '}
+                    hs
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>

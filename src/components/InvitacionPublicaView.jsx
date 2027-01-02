@@ -819,30 +819,30 @@ export default function InvitacionPublicaView() {
           </p>
         </section>
 
-        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, aprovechando el papel completo de fondo-invitacion.png) */}
+        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, con margen derecho seguro respecto a la snitch) */}
         <section
           aria-label="Obsequio"
           style={{
             position: 'absolute',
-            top: '83.8%',
-            left: '30.8%',
-            width: '37.0%',
-            height: '12.6%',
+            top: '84.0%',
+            left: '30.2%',
+            width: '34.2%',
+            height: '12.4%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '1.15cqw',
-            padding: '0.8cqw 1.6cqw 0.8cqw 1.2cqw',
+            gap: '1.1cqw',
+            padding: '0.8cqw 2.4cqw 0.8cqw 1cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '3.55cqw',
+              fontSize: '3.4cqw',
               fontWeight: 700,
-              letterSpacing: '0.15em',
+              letterSpacing: '0.14em',
               color: '#7F1D1D',
               lineHeight: 1.05,
             }}
@@ -853,11 +853,11 @@ export default function InvitacionPublicaView() {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '3.15cqw',
+              fontSize: '2.95cqw',
               fontStyle: 'italic',
               fontWeight: 600,
               color: '#2B1A10',
-              lineHeight: 1.26,
+              lineHeight: 1.24,
               textWrap: 'balance',
               maxWidth: '100%',
             }}

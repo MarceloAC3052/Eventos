@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  Copy,
   Loader2,
   MapPin,
   X,
@@ -56,6 +57,10 @@ const CASA_ESTILOS_CARTA = {
   },
 };
 
+const SALON_DEFAULT = 'Vallejo Eventos';
+const MAPA_UBICACION_URL = 'https://maps.app.goo.gl/TWuWDnJDBv9sQksf9';
+const ALIAS_OBSEQUIO = 'Fiore.Forever.09';
+
 const MENU_LABELS = {
   normal: 'Normal',
   infantil: 'Infantil',
@@ -103,7 +108,11 @@ const generarArchivoICS = (evento, familiaNombre) => {
     )}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
 
   const quince = capitalizar(evento?.nombre_quinceanera || 'Fiorella');
-  const lugar = [evento?.salon, evento?.direccion].filter(Boolean).join(' - ') || 'Salón del evento';
+  const salonIcs =
+    evento?.salon && evento.salon.trim().toLowerCase() !== 'el gran comedor'
+      ? evento.salon.trim()
+      : SALON_DEFAULT;
+  const lugar = [salonIcs, evento?.direccion].filter(Boolean).join(' - ') || SALON_DEFAULT;
   const dress = evento?.dress_code || 'Elegante · Toque Mágico opcional';
 
   return [
@@ -129,14 +138,16 @@ export default function InvitacionPublicaView({ familiaId }) {
   const [datos, setDatos] = useState(null);
   const [faseSobre, setFaseSobre] = useState('cerrado'); // 'cerrado' | 'abriendo' | 'abierta'
 
-  // Modal RSVP
+  // Modal RSVP y copiado de alias
   const [rsvpAbierto, setRsvpAbierto] = useState(false);
   const [rsvpIntegrantes, setRsvpIntegrantes] = useState([]);
   const [guardandoRsvp, setGuardandoRsvp] = useState(false);
   const [rsvpExito, setRsvpExito] = useState('');
   const [rsvpError, setRsvpError] = useState('');
+  const [aliasCopiado, setAliasCopiado] = useState(false);
 
   const timerAperturaRef = useRef(null);
+  const timerAliasRef = useRef(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -157,6 +168,7 @@ export default function InvitacionPublicaView({ familiaId }) {
     return () => {
       cancelado = true;
       if (timerAperturaRef.current) clearTimeout(timerAperturaRef.current);
+      if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
     };
   }, [familiaId]);
 
@@ -182,7 +194,11 @@ export default function InvitacionPublicaView({ familiaId }) {
   }, [evento?.fecha]);
 
   const horaTexto = evento?.hora ? `${evento.hora} hs` : '21:00 hs';
-  const salonTexto = evento?.salon || 'Salón a confirmar';
+  const salonConfigurado = (evento?.salon || '').trim();
+  const salonTexto =
+    !salonConfigurado || salonConfigurado.toLowerCase() === 'el gran comedor'
+      ? SALON_DEFAULT
+      : salonConfigurado;
   const dressCodeTexto = evento?.dress_code || 'Elegante · Toque Mágico opcional';
 
   const resumenConfirmacion = useMemo(() => {
@@ -247,14 +263,23 @@ export default function InvitacionPublicaView({ familiaId }) {
     }
   };
 
-  const handleVerUbicacion = () => {
-    const query = [evento?.salon, evento?.direccion].filter(Boolean).join(' ').trim();
-    if (!query) return;
-    window.open(
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+  const handleCopiarAlias = async () => {
+    try {
+      await navigator.clipboard.writeText(ALIAS_OBSEQUIO);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = ALIAS_OBSEQUIO;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    }
+    setAliasCopiado(true);
+    if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
+    timerAliasRef.current = setTimeout(() => setAliasCopiado(false), 2400);
   };
 
   const handleAgendarCalendario = () => {
@@ -530,8 +555,8 @@ export default function InvitacionPublicaView({ familiaId }) {
         overflowX: 'hidden',
       }}
     >
-      {/* Aviso flotante de confirmación RSVP */}
-      {rsvpExito && (
+      {/* Aviso flotante de confirmación RSVP o alias copiado */}
+      {(rsvpExito || aliasCopiado) && (
         <div
           role="status"
           style={{
@@ -542,7 +567,7 @@ export default function InvitacionPublicaView({ familiaId }) {
             zIndex: 55,
             width: 'calc(100% - 28px)',
             maxWidth: '400px',
-            backgroundColor: 'rgba(20, 83, 45, 0.96)',
+            backgroundColor: aliasCopiado && !rsvpExito ? 'rgba(42, 23, 12, 0.96)' : 'rgba(20, 83, 45, 0.96)',
             border: '1px solid #D4AF37',
             color: '#F8FAFC',
             borderRadius: '12px',
@@ -555,10 +580,17 @@ export default function InvitacionPublicaView({ familiaId }) {
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
           }}
         >
-          <span>{rsvpExito}</span>
+          <span>
+            {aliasCopiado
+              ? `¡Alias copiado! (${ALIAS_OBSEQUIO})`
+              : rsvpExito}
+          </span>
           <button
             type="button"
-            onClick={() => setRsvpExito('')}
+            onClick={() => {
+              setRsvpExito('');
+              setAliasCopiado(false);
+            }}
             aria-label="Cerrar aviso"
             style={{ background: 'none', border: 'none', color: '#F3E5AB', flexShrink: 0 }}
           >
@@ -752,9 +784,10 @@ export default function InvitacionPublicaView({ familiaId }) {
             {horaTexto} · {salonTexto}
           </p>
 
-          <button
-            type="button"
-            onClick={handleVerUbicacion}
+          <a
+            href={MAPA_UBICACION_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className="hp-gold-secondary-btn"
             style={{
               display: 'inline-flex',
@@ -768,11 +801,12 @@ export default function InvitacionPublicaView({ familiaId }) {
               padding: '0.75cqw 2.4cqw',
               borderRadius: '1.2cqw',
               lineHeight: 1.1,
+              textDecoration: 'none',
             }}
           >
             <MapPin style={{ width: '2.2cqw', height: '2.2cqw', flexShrink: 0 }} />
-            VER UBICACIÓN
-          </button>
+            CÓMO LLEGAR
+          </a>
         </section>
 
         {/* 3. TARJETA AMARILLA DE VESTIMENTA (entre íconos de vestimenta y paleta/moño) */}
@@ -824,27 +858,27 @@ export default function InvitacionPublicaView({ familiaId }) {
           aria-label="Obsequio"
           style={{
             position: 'absolute',
-            top: '83.7%',
-            left: '30.5%',
-            width: '32.8%',
-            height: '5.3%',
+            top: '83.3%',
+            left: '29.2%',
+            width: '35.2%',
+            height: '5.8%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '0.45cqw',
-            padding: '0 0.8cqw',
+            gap: '0.4cqw',
+            padding: '0.3cqw 1cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '3.15cqw',
+              fontSize: '2.15cqw',
               fontWeight: 700,
-              letterSpacing: '0.13em',
+              letterSpacing: '0.12em',
               color: '#7F1D1D',
-              lineHeight: 1.05,
+              lineHeight: 1,
             }}
           >
             OBSEQUIO
@@ -853,15 +887,68 @@ export default function InvitacionPublicaView({ familiaId }) {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '3.35cqw',
-              fontStyle: 'italic',
+              fontSize: '1.9cqw',
               fontWeight: 700,
               color: '#2B1A10',
-              lineHeight: 1.1,
+              lineHeight: 1.08,
+              textWrap: 'balance',
+              maxWidth: '98%',
             }}
           >
-            Lluvia de Sobres
+            Sobre con dinero en efectivo o también transferencia:
           </p>
+
+          <button
+            type="button"
+            onClick={handleCopiarAlias}
+            title="Tocar para copiar alias"
+            aria-label={`Copiar alias ${ALIAS_OBSEQUIO}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '1cqw',
+              backgroundColor: aliasCopiado
+                ? 'rgba(20, 83, 45, 0.14)'
+                : 'rgba(201, 162, 75, 0.18)',
+              border: `1px solid ${
+                aliasCopiado ? 'rgba(20, 83, 45, 0.5)' : 'rgba(153, 122, 21, 0.5)'
+              }`,
+              borderRadius: '999px',
+              padding: '0.45cqw 1.4cqw 0.45cqw 1.7cqw',
+              maxWidth: '98%',
+              lineHeight: 1,
+            }}
+          >
+            <span
+              style={{
+                fontFamily: hpTheme.fonts.body,
+                fontSize: '1.95cqw',
+                fontWeight: 700,
+                color: aliasCopiado ? '#14532D' : '#5C1414',
+                letterSpacing: '0.01em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {aliasCopiado ? '¡Alias copiado!' : ALIAS_OBSEQUIO}
+            </span>
+
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: aliasCopiado ? '#14532D' : '#6E4C14',
+                flexShrink: 0,
+              }}
+            >
+              {aliasCopiado ? (
+                <Check style={{ width: '2cqw', height: '2cqw' }} />
+              ) : (
+                <Copy style={{ width: '1.9cqw', height: '1.9cqw' }} />
+              )}
+            </span>
+          </button>
         </section>
 
         {/* 5. BOTONES INTERACTIVOS REALES EN LA BASE */}
@@ -913,9 +1000,10 @@ export default function InvitacionPublicaView({ familiaId }) {
               gap: '2cqw',
             }}
           >
-            <button
-              type="button"
-              onClick={handleVerUbicacion}
+            <a
+              href={MAPA_UBICACION_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="hp-gold-secondary-btn"
               style={{
                 display: 'inline-flex',
@@ -929,11 +1017,12 @@ export default function InvitacionPublicaView({ familiaId }) {
                 fontWeight: 700,
                 letterSpacing: '0.05em',
                 lineHeight: 1.1,
+                textDecoration: 'none',
               }}
             >
               <MapPin style={{ width: '2.8cqw', height: '2.8cqw', flexShrink: 0 }} />
-              VER UBICACIÓN
-            </button>
+              CÓMO LLEGAR
+            </a>
 
             <button
               type="button"

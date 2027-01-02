@@ -119,7 +119,7 @@ export const crearEventoEnSupabase = async ({
   nombre_quinceanera,
   fecha,
   hora = '21:00',
-  salon = 'El Gran Comedor',
+  salon = 'Vallejo Eventos',
   presupuesto_total = 0,
   dress_code = 'Elegante / Toque Mágico opcional',
   codigo = '',
@@ -134,7 +134,7 @@ export const crearEventoEnSupabase = async ({
       nombre_quinceanera: nombre_quinceanera.trim(),
       fecha: normalizarFechaISO(fecha) || null,
       hora: hora || '21:00',
-      salon: salon || 'El Gran Comedor',
+      salon: salon || 'Vallejo Eventos',
       presupuesto: Math.max(0, Number(presupuesto_total) || 0),
       dress_code: dress_code || 'Elegante / Toque Mágico opcional',
     })
@@ -330,7 +330,7 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
     .replaceAll('{quinceanera}', nombreQuinceanera)
     .replaceAll('{fecha}', fechaFormateada)
     .replaceAll('{hora}', evento?.hora || '21:00')
-    .replaceAll('{salon}', evento?.salon || 'El Gran Comedor')
+    .replaceAll('{salon}', evento?.salon || 'Vallejo Eventos')
     .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'A confirmar')
     .replaceAll('{dress_code}', evento?.dress_code || 'Elegante')
     .replaceAll('{link}', linkPrivado || '(enlace disponible al seleccionar una familia)');

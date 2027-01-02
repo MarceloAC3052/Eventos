@@ -556,7 +556,11 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <MapPin size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />
-              <span>{evento?.salon || 'El Gran Comedor'}</span>
+              <span>
+                {evento?.salon && evento.salon.trim().toLowerCase() !== 'el gran comedor'
+                  ? evento.salon
+                  : 'Vallejo Eventos'}
+              </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
               <Sparkles size={15} color="#7F1D1D" style={{ flexShrink: 0 }} />

@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarPlus,
   Check,
+  CheckCircle2,
   Copy,
+  Loader2,
   MapPin,
-  MessageCircle,
-  Minus,
-  Plus,
+  Search,
   Sparkles,
+  Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
-import { construirUrlWhatsApp, formatearFechaLarga } from '../services/eventoService';
+import { formatearFechaLarga } from '../services/eventoService';
+import {
+  confirmarAsistenciaGrupoPublico,
+  getFamiliasPublicasParaRsvp,
+} from '../services/invitadosService';
 
 const EVENTO_PUBLICO = {
   quinceanera: 'Fiorella',
@@ -23,8 +28,14 @@ const EVENTO_PUBLICO = {
   dressCode: 'Elegante · Toque Mágico opcional',
   mapaUrl: 'https://maps.app.goo.gl/TWuWDnJDBv9sQksf9',
   aliasObsequio: 'Fiore.Forever09',
-  whatsappRsvp: import.meta.env.VITE_WHATSAPP_RSVP || '',
 };
+
+const normalizarTextoBusqueda = (texto = '') =>
+  String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 
 const PARTICULAS = [
   { top: '8%', left: '12%', size: 4, delay: '0s', duration: '5.5s' },
@@ -84,14 +95,17 @@ const generarArchivoICS = () => {
 export default function InvitacionPublicaView() {
   const [faseSobre, setFaseSobre] = useState('cerrado'); // 'cerrado' | 'abriendo' | 'abierta'
 
-  // Modal de confirmación por WhatsApp
+  // Modal de confirmación directa en Supabase (UPDATE sin WhatsApp)
   const [rsvpAbierto, setRsvpAbierto] = useState(false);
-  const [nombreInvitado, setNombreInvitado] = useState('');
+  const [familiasRsvp, setFamiliasRsvp] = useState([]);
+  const [cargandoFamilias, setCargandoFamilias] = useState(false);
+  const [busquedaFamilia, setBusquedaFamilia] = useState('');
+  const [familiaSeleccionadaId, setFamiliaSeleccionadaId] = useState('');
   const [asiste, setAsiste] = useState(true);
-  const [cantidadPersonas, setCantidadPersonas] = useState(1);
   const [aclaracion, setAclaracion] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
-  const [rsvpExito, setRsvpExito] = useState('');
+  const [rsvpConfirmado, setRsvpConfirmado] = useState(null); // { nombre, asiste }
   const [aliasCopiado, setAliasCopiado] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
 
@@ -224,45 +238,110 @@ export default function InvitacionPublicaView() {
     }, 820);
   };
 
-  const handleAbrirRsvp = () => {
+  const familiaSeleccionada = useMemo(
+    () => familiasRsvp.find((f) => f.id === familiaSeleccionadaId) || null,
+    [familiasRsvp, familiaSeleccionadaId]
+  );
+
+  const terminoNormalizado = useMemo(
+    () => normalizarTextoBusqueda(busquedaFamilia),
+    [busquedaFamilia]
+  );
+
+  const sugerenciasFamilias = useMemo(() => {
+    if (terminoNormalizado.length < 2 || familiaSeleccionada) return [];
+    return familiasRsvp.filter((fam) => {
+      if (normalizarTextoBusqueda(fam.nombre).includes(terminoNormalizado)) {
+        return true;
+      }
+      return (fam.integrantesNombres || []).some((n) =>
+        normalizarTextoBusqueda(n).includes(terminoNormalizado)
+      );
+    });
+  }, [familiasRsvp, terminoNormalizado, familiaSeleccionada]);
+
+  const cargarFamiliasParaRsvp = async () => {
+    setCargandoFamilias(true);
     setRsvpError('');
-    setRsvpAbierto(true);
+    try {
+      const lista = await getFamiliasPublicasParaRsvp();
+      setFamiliasRsvp(lista);
+    } catch (err) {
+      setRsvpError(err?.message || 'No se pudo cargar el listado de familias.');
+    } finally {
+      setCargandoFamilias(false);
+    }
   };
 
-  const handleEnviarConfirmacionWhatsApp = (e) => {
+  const handleAbrirRsvp = () => {
+    setRsvpError('');
+    setRsvpConfirmado(null);
+    setBusquedaFamilia('');
+    setFamiliaSeleccionadaId('');
+    setAclaracion('');
+    setAsiste(true);
+    setRsvpAbierto(true);
+    cargarFamiliasParaRsvp();
+  };
+
+  const handleCerrarRsvp = () => {
+    if (enviando) return;
+    setRsvpAbierto(false);
+    setRsvpConfirmado(null);
+  };
+
+  const handleSeleccionarFamilia = (fam) => {
+    const yaRespondio = fam.estado === 'confirmado' || fam.confirmado || fam.estado === 'no_asiste';
+    if (yaRespondio) return;
+    setFamiliaSeleccionadaId(fam.id);
+    setBusquedaFamilia(fam.nombre);
+    setRsvpError('');
+  };
+
+  const handleEnviarConfirmacion = async (e) => {
     e.preventDefault();
-    const nombreLimpio = nombreInvitado.trim();
-    if (!nombreLimpio) {
-      setRsvpError('Por favor escribí tu nombre y apellido.');
+    if (enviando) return;
+
+    if (!familiaSeleccionada) {
+      setRsvpError('Buscá y seleccioná tu familia de la lista para continuar.');
       return;
     }
 
-    const cant = Math.max(1, Number(cantidadPersonas) || 1);
-    const notaLimpia = aclaracion.trim();
+    const yaRespondio =
+      familiaSeleccionada.estado === 'confirmado' ||
+      familiaSeleccionada.confirmado ||
+      familiaSeleccionada.estado === 'no_asiste';
+    if (yaRespondio) {
+      setRsvpError('Esta familia ya registró su respuesta anteriormente.');
+      return;
+    }
 
-    const mensaje = asiste
-      ? [
-          `✨ ¡Hola! Confirmo asistencia a los 15 años de ${quinceanera}.`,
-          `👤 Nombre: ${nombreLimpio}`,
-          `👥 Cantidad de personas: ${cant} ${cant === 1 ? 'persona' : 'personas'}`,
-          notaLimpia ? `📝 Aclaración: ${notaLimpia}` : null,
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : [
-          `✨ ¡Hola! Te escribo por los 15 años de ${quinceanera}.`,
-          `👤 Nombre: ${nombreLimpio}`,
-          `Lamentablemente no podremos asistir.`,
-          notaLimpia ? `📝 Mensaje: ${notaLimpia}` : null,
-        ]
-          .filter(Boolean)
-          .join('\n');
+    setEnviando(true);
+    setRsvpError('');
 
-    const url = construirUrlWhatsApp(EVENTO_PUBLICO.whatsappRsvp, mensaje);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    try {
+      const familiaActualizada = await confirmarAsistenciaGrupoPublico(familiaSeleccionada.id, {
+        asiste,
+        aclaracion,
+      });
 
-    setRsvpAbierto(false);
-    setRsvpExito('¡Mensaje listo! Tocá Enviar en WhatsApp para completar tu confirmación.');
+      setFamiliasRsvp((prev) =>
+        prev.map((item) =>
+          item.id === familiaActualizada.id
+            ? { ...item, ...familiaActualizada }
+            : item
+        )
+      );
+
+      setRsvpConfirmado({
+        nombre: familiaActualizada.nombre,
+        asiste,
+      });
+    } catch (err) {
+      setRsvpError(err?.message || 'No se pudo guardar la confirmación. Intentá nuevamente.');
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const handleCopiarAlias = async () => {
@@ -526,8 +605,8 @@ export default function InvitacionPublicaView() {
             overflowX: 'hidden',
           }}
         >
-      {/* Aviso flotante de confirmación o alias copiado */}
-      {(rsvpExito || aliasCopiado) && (
+      {/* Aviso flotante de alias copiado */}
+      {aliasCopiado && (
         <div
           role="status"
           style={{
@@ -538,8 +617,7 @@ export default function InvitacionPublicaView() {
             zIndex: 55,
             width: 'calc(100% - 28px)',
             maxWidth: '400px',
-            backgroundColor:
-              aliasCopiado && !rsvpExito ? 'rgba(42, 23, 12, 0.96)' : 'rgba(20, 83, 45, 0.96)',
+            backgroundColor: 'rgba(42, 23, 12, 0.96)',
             border: '1px solid #D4AF37',
             color: '#F8FAFC',
             borderRadius: '12px',
@@ -552,15 +630,10 @@ export default function InvitacionPublicaView() {
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
           }}
         >
-          <span>
-            {aliasCopiado ? `¡Alias copiado! (${EVENTO_PUBLICO.aliasObsequio})` : rsvpExito}
-          </span>
+          <span>¡Alias copiado! ({EVENTO_PUBLICO.aliasObsequio})</span>
           <button
             type="button"
-            onClick={() => {
-              setRsvpExito('');
-              setAliasCopiado(false);
-            }}
+            onClick={() => setAliasCopiado(false)}
             aria-label="Cerrar aviso"
             style={{ background: 'none', border: 'none', color: '#F3E5AB', flexShrink: 0 }}
           >
@@ -997,10 +1070,10 @@ export default function InvitacionPublicaView() {
         </div>
       </section>
 
-      {/* Modal simple para confirmar asistencia por WhatsApp */}
+      {/* Modal para confirmar asistencia directo en Supabase (sin WhatsApp) */}
       {rsvpAbierto && (
         <div
-          onClick={() => setRsvpAbierto(false)}
+          onClick={handleCerrarRsvp}
           style={{
             position: 'fixed',
             inset: 0,
@@ -1013,253 +1086,456 @@ export default function InvitacionPublicaView() {
             zIndex: 60,
           }}
         >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleEnviarConfirmacionWhatsApp}
-            style={{
-              width: '100%',
-              maxWidth: '410px',
-              backgroundColor: hpTheme.colors.bgCard,
-              border: `1px solid ${hpTheme.colors.gold}`,
-              borderRadius: '16px',
-              padding: '20px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3
-                  style={{
-                    fontFamily: hpTheme.fonts.heading,
-                    color: hpTheme.colors.gold,
-                    fontSize: '1.08rem',
-                  }}
-                >
-                  Confirmar asistencia
-                </h3>
-                <p style={{ fontSize: '0.78rem', color: hpTheme.colors.textMuted }}>
-                  Mis 15 Años · {quinceanera}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRsvpAbierto(false)}
-                aria-label="Cerrar"
-                style={{ background: 'none', border: 'none', color: hpTheme.colors.textMuted }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Selector Asiste / No asiste */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setAsiste(true)}
-                style={{
-                  padding: '10px 8px',
-                  borderRadius: '10px',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  border: `1px solid ${
-                    asiste ? hpTheme.colors.gold : 'rgba(255, 255, 255, 0.12)'
-                  }`,
-                  backgroundColor: asiste
-                    ? 'rgba(212, 175, 55, 0.2)'
-                    : hpTheme.colors.bgSecondary,
-                  color: asiste ? hpTheme.colors.goldLight : hpTheme.colors.textSecondary,
-                }}
-              >
-                ¡Sí, asistimos!
-              </button>
-              <button
-                type="button"
-                onClick={() => setAsiste(false)}
-                style={{
-                  padding: '10px 8px',
-                  borderRadius: '10px',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  border: `1px solid ${
-                    !asiste ? hpTheme.colors.gryffindor.light : 'rgba(255, 255, 255, 0.12)'
-                  }`,
-                  backgroundColor: !asiste
-                    ? 'rgba(127, 29, 29, 0.35)'
-                    : hpTheme.colors.bgSecondary,
-                  color: !asiste ? hpTheme.colors.gryffindor.text : hpTheme.colors.textSecondary,
-                }}
-              >
-                No podremos ir
-              </button>
-            </div>
-
-            {/* Nombre y apellido */}
-            <div>
-              <label
-                htmlFor="rsvp-nombre"
-                style={{
-                  display: 'block',
-                  fontSize: '0.78rem',
-                  color: hpTheme.colors.goldLight,
-                  marginBottom: '6px',
-                  fontWeight: 600,
-                }}
-              >
-                Nombre y apellido (o familia) *
-              </label>
-              <input
-                id="rsvp-nombre"
-                type="text"
-                required
-                placeholder="Ej. Familia Pérez o Lucía Gómez"
-                value={nombreInvitado}
-                onChange={(e) => {
-                  setNombreInvitado(e.target.value);
-                  if (rsvpError) setRsvpError('');
-                }}
-                style={{
-                  width: '100%',
-                  backgroundColor: hpTheme.colors.bgPrimary,
-                  border: `1px solid ${hpTheme.colors.borderGold}`,
-                  borderRadius: '10px',
-                  color: hpTheme.colors.textPrimary,
-                  padding: '10px 12px',
-                  fontSize: '0.9rem',
-                  outline: 'none',
-                }}
-              />
-            </div>
-
-            {/* Cantidad de personas (solo si asiste) */}
-            {asiste && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  backgroundColor: hpTheme.colors.bgSecondary,
-                  border: `1px solid ${hpTheme.colors.borderGold}`,
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                }}
-              >
-                <span style={{ fontSize: '0.84rem', color: hpTheme.colors.goldLight, fontWeight: 600 }}>
-                  ¿Cuántos asisten?
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <button
-                    type="button"
-                    aria-label="Restar una persona"
-                    onClick={() => setCantidadPersonas((c) => Math.max(1, c - 1))}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      backgroundColor: hpTheme.colors.bgPrimary,
-                      border: `1px solid ${hpTheme.colors.borderGold}`,
-                      color: hpTheme.colors.goldLight,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <span
-                    style={{
-                      minWidth: '24px',
-                      textAlign: 'center',
-                      fontSize: '1.05rem',
-                      fontWeight: 700,
-                      color: hpTheme.colors.textPrimary,
-                    }}
-                  >
-                    {cantidadPersonas}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Sumar una persona"
-                    onClick={() => setCantidadPersonas((c) => Math.min(20, c + 1))}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      backgroundColor: hpTheme.colors.bgPrimary,
-                      border: `1px solid ${hpTheme.colors.borderGold}`,
-                      color: hpTheme.colors.goldLight,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Plus size={15} />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Aclaración opcional */}
-            <div>
-              <label
-                htmlFor="rsvp-aclaracion"
-                style={{
-                  display: 'block',
-                  fontSize: '0.78rem',
-                  color: hpTheme.colors.textSecondary,
-                  marginBottom: '6px',
-                }}
-              >
-                Aclaración opcional (menú vegetariano, celíaco, niños, etc.)
-              </label>
-              <input
-                id="rsvp-aclaracion"
-                type="text"
-                placeholder="Opcional"
-                value={aclaracion}
-                onChange={(e) => setAclaracion(e.target.value)}
-                style={{
-                  width: '100%',
-                  backgroundColor: hpTheme.colors.bgPrimary,
-                  border: `1px solid rgba(212, 175, 55, 0.35)`,
-                  borderRadius: '10px',
-                  color: hpTheme.colors.textPrimary,
-                  padding: '9px 12px',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-              />
-            </div>
-
-            {rsvpError && (
-              <p style={{ fontSize: '0.8rem', color: hpTheme.colors.gryffindor.text }}>
-                {rsvpError}
-              </p>
-            )}
-
-            <button
-              type="submit"
+          {rsvpConfirmado ? (
+            <div
+              onClick={(e) => e.stopPropagation()}
               style={{
-                display: 'inline-flex',
+                width: '100%',
+                maxWidth: '400px',
+                backgroundColor: hpTheme.colors.bgCard,
+                border: `1.5px solid ${hpTheme.colors.gold}`,
+                borderRadius: '16px',
+                padding: '26px 22px',
+                display: 'flex',
+                flexDirection: 'column',
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                backgroundColor: hpTheme.colors.slytherin.light,
-                color: '#FFFFFF',
-                border: `1px solid ${hpTheme.colors.borderGold}`,
-                borderRadius: '11px',
-                padding: '12px 16px',
-                fontWeight: 700,
-                fontSize: '0.9rem',
-                marginTop: '2px',
+                textAlign: 'center',
+                gap: '12px',
+                boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
               }}
             >
-              <MessageCircle size={18} />
-              Enviar confirmación por WhatsApp
-            </button>
-          </form>
+              <div
+                style={{
+                  width: '54px',
+                  height: '54px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                  border: `1px solid ${hpTheme.colors.gold}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <CheckCircle2 size={28} color={hpTheme.colors.gold} />
+              </div>
+
+              <h3
+                style={{
+                  fontFamily: hpTheme.fonts.heading,
+                  color: hpTheme.colors.gold,
+                  fontSize: '1.15rem',
+                  lineHeight: 1.25,
+                }}
+              >
+                {rsvpConfirmado.asiste
+                  ? '¡Gracias! Asistencia registrada'
+                  : 'Respuesta registrada'}
+              </h3>
+
+              <p
+                style={{
+                  fontSize: '0.9rem',
+                  color: hpTheme.colors.goldLight,
+                  lineHeight: 1.45,
+                }}
+              >
+                ✓ Confirmación guardada para <strong>{rsvpConfirmado.nombre}</strong>
+              </p>
+
+              <button
+                type="button"
+                onClick={handleCerrarRsvp}
+                className="hp-gold-metal-btn"
+                style={{
+                  width: '100%',
+                  marginTop: '6px',
+                  borderRadius: '11px',
+                  padding: '11px 16px',
+                  fontFamily: hpTheme.fonts.heading,
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.07em',
+                }}
+              >
+                Cerrar
+              </button>
+            </div>
+          ) : (
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleEnviarConfirmacion}
+              style={{
+                width: '100%',
+                maxWidth: '410px',
+                backgroundColor: hpTheme.colors.bgCard,
+                border: `1px solid ${hpTheme.colors.gold}`,
+                borderRadius: '16px',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <h3
+                    style={{
+                      fontFamily: hpTheme.fonts.heading,
+                      color: hpTheme.colors.gold,
+                      fontSize: '1.08rem',
+                    }}
+                  >
+                    Confirmar asistencia
+                  </h3>
+                  <p style={{ fontSize: '0.78rem', color: hpTheme.colors.textMuted }}>
+                    Mis 15 Años · {quinceanera}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={handleCerrarRsvp}
+                  aria-label="Cerrar"
+                  style={{ background: 'none', border: 'none', color: hpTheme.colors.textMuted }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Selector Asiste / No asiste */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => setAsiste(true)}
+                  style={{
+                    padding: '10px 8px',
+                    borderRadius: '10px',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    border: `1px solid ${
+                      asiste ? hpTheme.colors.gold : 'rgba(255, 255, 255, 0.12)'
+                    }`,
+                    backgroundColor: asiste
+                      ? 'rgba(212, 175, 55, 0.2)'
+                      : hpTheme.colors.bgSecondary,
+                    color: asiste ? hpTheme.colors.goldLight : hpTheme.colors.textSecondary,
+                  }}
+                >
+                  ¡Sí, asistimos!
+                </button>
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => setAsiste(false)}
+                  style={{
+                    padding: '10px 8px',
+                    borderRadius: '10px',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    border: `1px solid ${
+                      !asiste ? hpTheme.colors.gryffindor.light : 'rgba(255, 255, 255, 0.12)'
+                    }`,
+                    backgroundColor: !asiste
+                      ? 'rgba(127, 29, 29, 0.35)'
+                      : hpTheme.colors.bgSecondary,
+                    color: !asiste ? hpTheme.colors.gryffindor.text : hpTheme.colors.textSecondary,
+                  }}
+                >
+                  No podremos ir
+                </button>
+              </div>
+
+              {/* Buscador con autocompletado desde Supabase (sin mesa ni casa) */}
+              <div style={{ position: 'relative' }}>
+                <label
+                  htmlFor="rsvp-buscador-familia"
+                  style={{
+                    display: 'block',
+                    fontSize: '0.78rem',
+                    color: hpTheme.colors.goldLight,
+                    marginBottom: '6px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Buscá tu familia o apellido *
+                </label>
+
+                <div style={{ position: 'relative' }}>
+                  <Search
+                    size={16}
+                    color={hpTheme.colors.gold}
+                    style={{
+                      position: 'absolute',
+                      left: '11px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    id="rsvp-buscador-familia"
+                    type="text"
+                    autoComplete="off"
+                    disabled={cargandoFamilias || enviando}
+                    placeholder={
+                      cargandoFamilias
+                        ? 'Cargando lista de invitados...'
+                        : 'Escribí al menos 2 letras de tu apellido...'
+                    }
+                    value={busquedaFamilia}
+                    onChange={(e) => {
+                      setBusquedaFamilia(e.target.value);
+                      if (familiaSeleccionadaId) setFamiliaSeleccionadaId('');
+                      if (rsvpError) setRsvpError('');
+                    }}
+                    style={{
+                      width: '100%',
+                      backgroundColor: hpTheme.colors.bgPrimary,
+                      border: `1px solid ${
+                        familiaSeleccionada ? hpTheme.colors.gold : hpTheme.colors.borderGold
+                      }`,
+                      borderRadius: '10px',
+                      color: hpTheme.colors.textPrimary,
+                      padding: '10px 34px 10px 34px',
+                      fontSize: '0.9rem',
+                      outline: 'none',
+                    }}
+                  />
+                  {busquedaFamilia && !enviando && (
+                    <button
+                      type="button"
+                      aria-label="Limpiar búsqueda"
+                      onClick={() => {
+                        setBusquedaFamilia('');
+                        setFamiliaSeleccionadaId('');
+                        setRsvpError('');
+                      }}
+                      style={{
+                        position: 'absolute',
+                        right: '8px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        color: hpTheme.colors.textMuted,
+                        display: 'inline-flex',
+                        padding: '4px',
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Lista de sugerencias a partir de 2 caracteres */}
+                {terminoNormalizado.length >= 2 && !familiaSeleccionada && (
+                  <div
+                    role="listbox"
+                    aria-label="Coincidencias de familias"
+                    style={{
+                      marginTop: '6px',
+                      maxHeight: '185px',
+                      overflowY: 'auto',
+                      backgroundColor: hpTheme.colors.bgPrimary,
+                      border: `1px solid ${hpTheme.colors.borderGold}`,
+                      borderRadius: '10px',
+                      boxShadow: '0 10px 24px rgba(0, 0, 0, 0.45)',
+                    }}
+                  >
+                    {sugerenciasFamilias.length === 0 ? (
+                      <div
+                        style={{
+                          padding: '10px 12px',
+                          fontSize: '0.8rem',
+                          color: hpTheme.colors.textMuted,
+                        }}
+                      >
+                        No encontramos coincidencias. Probá con otro apellido o nombre.
+                      </div>
+                    ) : (
+                      sugerenciasFamilias.map((fam) => {
+                        const yaConfirmo = fam.estado === 'confirmado' || fam.confirmado;
+                        const yaNoAsiste = fam.estado === 'no_asiste';
+                        const deshabilitada = yaConfirmo || yaNoAsiste;
+                        return (
+                          <button
+                            key={fam.id}
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            disabled={deshabilitada}
+                            onClick={() => handleSeleccionarFamilia(fam)}
+                            style={{
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              padding: '10px 12px',
+                              backgroundColor: 'transparent',
+                              border: 'none',
+                              borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                              color: deshabilitada
+                                ? hpTheme.colors.textMuted
+                                : hpTheme.colors.textPrimary,
+                              fontSize: '0.86rem',
+                              textAlign: 'left',
+                              cursor: deshabilitada ? 'not-allowed' : 'pointer',
+                              opacity: deshabilitada ? 0.65 : 1,
+                            }}
+                          >
+                            <span style={{ fontWeight: deshabilitada ? 500 : 600 }}>
+                              {fam.nombre}
+                            </span>
+                            {yaConfirmo ? (
+                              <span
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: hpTheme.colors.slytherin.text,
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                (Ya confirmó ✅)
+                              </span>
+                            ) : yaNoAsiste ? (
+                              <span
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: hpTheme.colors.textMuted,
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                (Ya respondió)
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {terminoNormalizado.length > 0 &&
+                  terminoNormalizado.length < 2 &&
+                  !familiaSeleccionada && (
+                    <p
+                      style={{
+                        fontSize: '0.74rem',
+                        color: hpTheme.colors.textMuted,
+                        marginTop: '5px',
+                      }}
+                    >
+                      Escribí al menos 2 caracteres para ver las opciones.
+                    </p>
+                  )}
+              </div>
+
+              {/* Resumen solo lectura del grupo seleccionado */}
+              {familiaSeleccionada && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '9px',
+                    backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                    border: `1px solid ${hpTheme.colors.borderGold}`,
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                    fontSize: '0.82rem',
+                    color: hpTheme.colors.goldLight,
+                    lineHeight: 1.35,
+                  }}
+                >
+                  <Users size={16} color={hpTheme.colors.gold} style={{ flexShrink: 0 }} />
+                  <span>
+                    Esta confirmación aplica para toda la familia (
+                    <strong>
+                      {familiaSeleccionada.cantidad}{' '}
+                      {familiaSeleccionada.cantidad === 1 ? 'persona' : 'personas'}
+                    </strong>
+                    ).
+                  </span>
+                </div>
+              )}
+
+              {/* Aclaración opcional */}
+              <div>
+                <label
+                  htmlFor="rsvp-aclaracion"
+                  style={{
+                    display: 'block',
+                    fontSize: '0.78rem',
+                    color: hpTheme.colors.textSecondary,
+                    marginBottom: '6px',
+                  }}
+                >
+                  Aclaración opcional (menú vegetariano, celíaco, niños, etc.)
+                </label>
+                <input
+                  id="rsvp-aclaracion"
+                  type="text"
+                  disabled={enviando}
+                  placeholder="Opcional"
+                  value={aclaracion}
+                  onChange={(e) => setAclaracion(e.target.value)}
+                  style={{
+                    width: '100%',
+                    backgroundColor: hpTheme.colors.bgPrimary,
+                    border: `1px solid rgba(212, 175, 55, 0.35)`,
+                    borderRadius: '10px',
+                    color: hpTheme.colors.textPrimary,
+                    padding: '9px 12px',
+                    fontSize: '0.86rem',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              {rsvpError && (
+                <p style={{ fontSize: '0.8rem', color: hpTheme.colors.gryffindor.text }}>
+                  {rsvpError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={enviando || cargandoFamilias || !familiaSeleccionada}
+                className="hp-gold-metal-btn"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  borderRadius: '11px',
+                  padding: '12px 16px',
+                  fontFamily: hpTheme.fonts.heading,
+                  fontWeight: 700,
+                  fontSize: '0.9rem',
+                  letterSpacing: '0.06em',
+                  marginTop: '2px',
+                  opacity: enviando || cargandoFamilias || !familiaSeleccionada ? 0.55 : 1,
+                  cursor:
+                    enviando || cargandoFamilias || !familiaSeleccionada
+                      ? 'not-allowed'
+                      : 'pointer',
+                }}
+              >
+                {enviando ? (
+                  <>
+                    <Loader2 size={17} style={{ animation: 'spin 1s linear infinite' }} />
+                    Guardando...
+                  </>
+                ) : (
+                  <>
+                    <Check size={17} strokeWidth={2.8} />
+                    Confirmar asistencia
+                  </>
+                )}
+              </button>
+            </form>
+          )}
         </div>
       )}
         </div>

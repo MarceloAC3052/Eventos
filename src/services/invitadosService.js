@@ -250,7 +250,7 @@ export const actualizarEstadoFamilia = async (familiaId, nuevoEstado) => {
   const actual = normalizarFamiliaRow(row);
   let integrantesActualizados = actual.invitados;
 
-  if (nuevoEstado === 'confirmado' || nuevoEstado === 'no_asiste') {
+  if (nuevoEstado === 'confirmado' || nuevoEstado === 'no_asiste' || nuevoEstado === 'pendiente') {
     const val = nuevoEstado === 'confirmado';
     integrantesActualizados = actual.invitados.map((inv) => ({ ...inv, confirmado: val }));
   }
@@ -471,4 +471,122 @@ export const confirmarAsistenciaPublica = async (
   }
 
   return normalizarFamiliaRow(data);
+};
+
+export const getFamiliasPublicasParaRsvp = async () => {
+  // 1. Buscar el evento principal (priorizando el activo en sesión o Fiorella, sino el más reciente)
+  let eventoId = getActiveEventoId();
+
+  if (!eventoId) {
+    const { data: evFiorella } = await supabase
+      .from('eventos')
+      .select('id')
+      .ilike('nombre_quinceanera', '%fiorella%')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (evFiorella?.id) {
+      eventoId = evFiorella.id;
+    } else {
+      const { data: evUltimo } = await supabase
+        .from('eventos')
+        .select('id')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      eventoId = evUltimo?.id || null;
+    }
+  }
+
+  if (!eventoId) return [];
+
+  // 2. Traer solo los campos necesarios para RSVP (sin exponer mesa ni casa)
+  const { data, error } = await supabase
+    .from('invitados')
+    .select('id, evento_id, nombre, cantidad, confirmado, notas, created_at')
+    .eq('evento_id', eventoId);
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo cargar el listado de familias.');
+  }
+
+  return (data || [])
+    .map(normalizarFamiliaRow)
+    .map((fam) => ({
+      id: fam.id,
+      nombre: fam.nombre,
+      cantidad: fam.invitados.length || fam.cantidad || 1,
+      estado: fam.estado,
+      confirmado: fam.confirmado,
+      integrantesNombres: fam.invitados.map((i) => i.nombre).filter(Boolean),
+    }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+};
+
+export const confirmarAsistenciaGrupoPublico = async (
+  familiaId,
+  { asiste = true, aclaracion = '' }
+) => {
+  if (!familiaId) {
+    throw new Error('Seleccioná tu familia antes de confirmar.');
+  }
+
+  const { data: row, error: fetchError } = await supabase
+    .from('invitados')
+    .select('*')
+    .eq('id', familiaId)
+    .single();
+
+  if (fetchError || !row) {
+    throw new Error('No encontramos a la familia seleccionada.');
+  }
+
+  const actual = normalizarFamiliaRow(row);
+
+  if (actual.estado === 'confirmado' || actual.confirmado || actual.estado === 'no_asiste') {
+    throw new Error('Esta familia ya registró su respuesta anteriormente.');
+  }
+
+  const estadoFinal = asiste ? 'confirmado' : 'no_asiste';
+  const integrantesActualizados = actual.invitados.map((inv) => ({
+    ...inv,
+    confirmado: Boolean(asiste),
+  }));
+
+  const notaInvitado = String(aclaracion || '').trim();
+  const notasCombinadas = notaInvitado
+    ? actual.notas
+      ? `${actual.notas} | RSVP: ${notaInvitado}`
+      : notaInvitado
+    : actual.notas;
+
+  // Actualización estricta por UPDATE sobre la fila existente (sin INSERT)
+  const { data, error } = await supabase
+    .from('invitados')
+    .update({
+      confirmado: Boolean(asiste),
+      notas: serializarNotasFamilia({
+        texto: notasCombinadas,
+        telefono_whatsapp: actual.telefono_whatsapp,
+        estado: estadoFinal,
+        integrantes: integrantesActualizados,
+      }),
+    })
+    .eq('id', familiaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo guardar la confirmación.');
+  }
+
+  const actualizada = normalizarFamiliaRow(data);
+  return {
+    id: actualizada.id,
+    nombre: actualizada.nombre,
+    cantidad: actualizada.invitados.length || actualizada.cantidad || 1,
+    estado: actualizada.estado,
+    confirmado: actualizada.confirmado,
+  };
 };

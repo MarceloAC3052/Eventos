@@ -3,7 +3,6 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
-  Copy,
   Loader2,
   MapPin,
   Search,
@@ -27,7 +26,6 @@ const EVENTO_PUBLICO = {
   salon: 'Vallejo Eventos',
   dressCode: 'Elegante · Toque Mágico opcional',
   mapaUrl: 'https://maps.app.goo.gl/TWuWDnJDBv9sQksf9',
-  aliasObsequio: 'Fiore.Forever09',
 };
 
 const normalizarTextoBusqueda = (texto = '') =>
@@ -106,13 +104,11 @@ export default function InvitacionPublicaView() {
   const [enviando, setEnviando] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
   const [rsvpConfirmado, setRsvpConfirmado] = useState(null); // { nombre, asiste }
-  const [aliasCopiado, setAliasCopiado] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
 
   const audioRef = useRef(null);
   const userMutedRef = useRef(false);
   const timerAperturaRef = useRef(null);
-  const timerAliasRef = useRef(null);
 
   const reproducirMusicaDirecto = () => {
     const audio = audioRef.current;
@@ -187,7 +183,6 @@ export default function InvitacionPublicaView() {
       window.removeEventListener('pointerdown', handlePrimerToque);
       window.removeEventListener('touchstart', handlePrimerToque);
       if (timerAperturaRef.current) clearTimeout(timerAperturaRef.current);
-      if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
       if (audio) {
         audio.pause();
       }
@@ -342,25 +337,6 @@ export default function InvitacionPublicaView() {
     } finally {
       setEnviando(false);
     }
-  };
-
-  const handleCopiarAlias = async () => {
-    try {
-      await navigator.clipboard.writeText(EVENTO_PUBLICO.aliasObsequio);
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = EVENTO_PUBLICO.aliasObsequio;
-      area.setAttribute('readonly', '');
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      document.body.removeChild(area);
-    }
-    setAliasCopiado(true);
-    if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
-    timerAliasRef.current = setTimeout(() => setAliasCopiado(false), 2400);
   };
 
   const handleAgendarCalendario = () => {
@@ -605,43 +581,6 @@ export default function InvitacionPublicaView() {
             overflowX: 'hidden',
           }}
         >
-      {/* Aviso flotante de alias copiado */}
-      {aliasCopiado && (
-        <div
-          role="status"
-          style={{
-            position: 'fixed',
-            top: '12px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 55,
-            width: 'calc(100% - 28px)',
-            maxWidth: '400px',
-            backgroundColor: 'rgba(42, 23, 12, 0.96)',
-            border: '1px solid #D4AF37',
-            color: '#F8FAFC',
-            borderRadius: '12px',
-            padding: '10px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            fontSize: '0.82rem',
-            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
-          }}
-        >
-          <span>¡Alias copiado! ({EVENTO_PUBLICO.aliasObsequio})</span>
-          <button
-            type="button"
-            onClick={() => setAliasCopiado(false)}
-            aria-label="Cerrar aviso"
-            style={{ background: 'none', border: 'none', color: '#F3E5AB', flexShrink: 0 }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
       {/* Lienzo principal con /fondo-invitacion.png y capas superpuestas */}
       <main className="hp-invitation-canvas hp-letter-card">
         {/* 1. PERGAMINO PRINCIPAL (debajo del sello de lacre) */}
@@ -880,30 +819,30 @@ export default function InvitacionPublicaView() {
           </p>
         </section>
 
-        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, aprovechando el papel completo hasta 96.5%) */}
+        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, aprovechando el papel completo de fondo-invitacion.png) */}
         <section
           aria-label="Obsequio"
           style={{
             position: 'absolute',
-            top: '83.6%',
-            left: '30.5%',
-            width: '39.0%',
+            top: '83.8%',
+            left: '30.8%',
+            width: '37.0%',
             height: '12.6%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '1.1cqw',
-            padding: '0.8cqw 1.2cqw',
+            gap: '1.15cqw',
+            padding: '0.8cqw 1.6cqw 0.8cqw 1.2cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '3.05cqw',
+              fontSize: '3.55cqw',
               fontWeight: 700,
-              letterSpacing: '0.14em',
+              letterSpacing: '0.15em',
               color: '#7F1D1D',
               lineHeight: 1.05,
             }}
@@ -914,68 +853,18 @@ export default function InvitacionPublicaView() {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '2.85cqw',
-              fontWeight: 700,
+              fontSize: '3.15cqw',
+              fontStyle: 'italic',
+              fontWeight: 600,
               color: '#2B1A10',
-              lineHeight: 1.16,
+              lineHeight: 1.26,
               textWrap: 'balance',
-              maxWidth: '96%',
+              maxWidth: '100%',
             }}
           >
-            Sobre con dinero en efectivo o también transferencia:
+            El mejor regalo es compartir juntos este momento inolvidable. Todo obsequio que deseen
+            acercar será bienvenido como un toque extra de magia.
           </p>
-
-          <button
-            type="button"
-            onClick={handleCopiarAlias}
-            title="Tocar para copiar alias"
-            aria-label={`Copiar alias ${EVENTO_PUBLICO.aliasObsequio}`}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '1.2cqw',
-              backgroundColor: aliasCopiado
-                ? 'rgba(20, 83, 45, 0.14)'
-                : 'rgba(201, 162, 75, 0.2)',
-              border: `1px solid ${
-                aliasCopiado ? 'rgba(20, 83, 45, 0.5)' : 'rgba(153, 122, 21, 0.55)'
-              }`,
-              borderRadius: '999px',
-              padding: '0.85cqw 2.2cqw 0.85cqw 2.5cqw',
-              maxWidth: '98%',
-              lineHeight: 1,
-            }}
-          >
-            <span
-              style={{
-                fontFamily: hpTheme.fonts.body,
-                fontSize: '2.55cqw',
-                fontWeight: 700,
-                color: aliasCopiado ? '#14532D' : '#5C1414',
-                letterSpacing: '0.01em',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {aliasCopiado ? '¡Alias copiado!' : EVENTO_PUBLICO.aliasObsequio}
-            </span>
-
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: aliasCopiado ? '#14532D' : '#6E4C14',
-                flexShrink: 0,
-              }}
-            >
-              {aliasCopiado ? (
-                <Check style={{ width: '2.5cqw', height: '2.5cqw' }} />
-              ) : (
-                <Copy style={{ width: '2.35cqw', height: '2.35cqw' }} />
-              )}
-            </span>
-          </button>
         </section>
       </main>
 

@@ -93,22 +93,52 @@ export default function InvitacionPublicaView() {
   const [rsvpError, setRsvpError] = useState('');
   const [rsvpExito, setRsvpExito] = useState('');
   const [aliasCopiado, setAliasCopiado] = useState(false);
-  const [musicaActiva, setMusicaActiva] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
 
   const audioRef = useRef(null);
+  const userMutedRef = useRef(false);
   const timerAperturaRef = useRef(null);
   const timerAliasRef = useRef(null);
+
+  const reproducirMusicaDirecto = () => {
+    const audio = audioRef.current;
+    if (!audio || userMutedRef.current) return;
+    audio.muted = false;
+    audio.volume = 0.4;
+    audio.loop = true;
+    if (!audio.paused) {
+      setIsMuted(false);
+      return;
+    }
+    try {
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            setIsMuted(false);
+          })
+          .catch(() => {
+            // Bloqueado hasta el primer toque del invitado
+          });
+      } else {
+        setIsMuted(false);
+      }
+    } catch {
+      // Silencioso en caso de bloqueo de autoplay
+    }
+  };
 
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) {
+      audio.muted = false;
       audio.volume = 0.4;
       audio.loop = true;
       try {
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(() => {
-            // Autoplay bloqueado por el navegador móvil; arrancará al tocar el sobre/sello
+            // Autoplay bloqueado por el navegador móvil; arrancará en el primer toque
           });
         }
       } catch {
@@ -116,7 +146,32 @@ export default function InvitacionPublicaView() {
       }
     }
 
+    const handlePrimerToque = (event) => {
+      if (userMutedRef.current) return;
+      if (event?.target?.closest?.('[data-audio-toggle="true"]')) return;
+      const currentAudio = audioRef.current;
+      if (!currentAudio || !currentAudio.paused) return;
+      currentAudio.muted = false;
+      currentAudio.volume = 0.4;
+      currentAudio.loop = true;
+      try {
+        const p = currentAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => setIsMuted(false)).catch(() => {});
+        } else {
+          setIsMuted(false);
+        }
+      } catch {
+        // Silencioso
+      }
+    };
+
+    window.addEventListener('pointerdown', handlePrimerToque, { once: true });
+    window.addEventListener('touchstart', handlePrimerToque, { once: true });
+
     return () => {
+      window.removeEventListener('pointerdown', handlePrimerToque);
+      window.removeEventListener('touchstart', handlePrimerToque);
       if (timerAperturaRef.current) clearTimeout(timerAperturaRef.current);
       if (timerAliasRef.current) clearTimeout(timerAliasRef.current);
       if (audio) {
@@ -125,34 +180,30 @@ export default function InvitacionPublicaView() {
     };
   }, []);
 
-  const iniciarMusica = () => {
+  const handleToggleMusica = (e) => {
+    e.stopPropagation();
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = 0.4;
-    audio.loop = true;
-    if (!audio.paused) return;
-    try {
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => setMusicaActiva(true))
-          .catch(() => setMusicaActiva(false));
-      } else {
-        setMusicaActiva(true);
-      }
-    } catch {
-      setMusicaActiva(false);
-    }
-  };
 
-  const handleToggleMusica = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
+    if (!isMuted && !audio.paused) {
+      userMutedRef.current = true;
+      audio.muted = true;
       audio.pause();
-      setMusicaActiva(false);
+      setIsMuted(true);
     } else {
-      iniciarMusica();
+      userMutedRef.current = false;
+      audio.muted = false;
+      audio.volume = 0.4;
+      audio.loop = true;
+      setIsMuted(false);
+      try {
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {});
+        }
+      } catch {
+        // Silencioso
+      }
     }
   };
 
@@ -164,8 +215,9 @@ export default function InvitacionPublicaView() {
   const dressCodeTexto = EVENTO_PUBLICO.dressCode;
 
   const handleAbrirSobre = () => {
+    // Llamada directa y sincrónica dentro del onClick para cumplir con Safari iOS y Chrome Android
+    reproducirMusicaDirecto();
     if (faseSobre !== 'cerrado') return;
-    iniciarMusica();
     setFaseSobre('abriendo');
     timerAperturaRef.current = setTimeout(() => {
       setFaseSobre('abierta');
@@ -293,8 +345,7 @@ export default function InvitacionPublicaView() {
       loop
       preload="auto"
       playsInline
-      onPlay={() => setMusicaActiva(true)}
-      onPause={() => setMusicaActiva(false)}
+      onPlay={() => setIsMuted(false)}
     />
   );
 
@@ -306,9 +357,10 @@ export default function InvitacionPublicaView() {
       {/* Botón flotante discreto para pausar / reactivar la música */}
       <button
         type="button"
+        data-audio-toggle="true"
         onClick={handleToggleMusica}
-        aria-label={musicaActiva ? 'Pausar música de fondo' : 'Activar música de fondo'}
-        title={musicaActiva ? 'Silenciar música' : 'Activar música'}
+        aria-label={!isMuted ? 'Pausar música de fondo' : 'Activar música de fondo'}
+        title={!isMuted ? 'Silenciar música' : 'Activar música'}
         style={{
           position: 'fixed',
           top: '14px',
@@ -320,14 +372,14 @@ export default function InvitacionPublicaView() {
           backgroundColor: 'rgba(38, 18, 11, 0.82)',
           backdropFilter: 'blur(6px)',
           border: '1px solid rgba(212, 175, 55, 0.65)',
-          color: musicaActiva ? '#F3E5AB' : 'rgba(243, 229, 171, 0.55)',
+          color: !isMuted ? '#F3E5AB' : 'rgba(243, 229, 171, 0.55)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
         }}
       >
-        {musicaActiva ? <Volume2 size={19} /> : <VolumeX size={19} />}
+        {!isMuted ? <Volume2 size={19} /> : <VolumeX size={19} />}
       </button>
 
       {/* ESTADO 1: SOBRE CERRADO / ABRIENDO */}
@@ -456,7 +508,7 @@ export default function InvitacionPublicaView() {
                 transition: 'opacity 0.35s ease',
               }}
             >
-              Tocá el sello para abrir la invitación
+              Tocá el sobre para abrir la invitación
             </p>
           </div>
         </div>

@@ -516,7 +516,7 @@ export default function InvitacionPublicaView({ familiaId }) {
     );
   }
 
-  // ESTADO 2: INVITACIÓN ABIERTA SOBRE /fondo-invitacion.jpeg (9:19.5, max-w 430px)
+  // ESTADO 2: INVITACIÓN ABIERTA SOBRE /fondo-invitacion.png (9:19.5, max-w 430px)
   return (
     <div
       style={{
@@ -567,7 +567,7 @@ export default function InvitacionPublicaView({ familiaId }) {
         </div>
       )}
 
-      {/* Lienzo principal con /fondo-invitacion.jpeg y capas superpuestas */}
+      {/* Lienzo principal con /fondo-invitacion.png y capas superpuestas */}
       <main className="hp-invitation-canvas hp-letter-card">
         {/* 1. PERGAMINO PRINCIPAL (debajo del sello de lacre) */}
         <section

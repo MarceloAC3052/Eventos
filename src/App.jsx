@@ -45,7 +45,6 @@ import InstallAppButton from './components/InstallAppButton';
 import InvitacionPublicaView from './components/InvitacionPublicaView';
 import InvitadosPage from './pages/InvitadosPage';
 import ListaPuertaPage from './pages/ListaPuertaPage';
-import MesasPage from './pages/MesasPage';
 import PagosPage from './pages/PagosPage';
 import InsumosPage from './pages/InsumosPage';
 import TarjetaPage from './pages/TarjetaPage';
@@ -54,7 +53,6 @@ import TareasPage from './pages/TareasPage';
 const TABS = [
   { id: 'dashboard', label: 'Inicio', icon: Sparkles },
   { id: 'invitados', label: 'Invitados', icon: Users },
-  { id: 'mesas', label: 'Mesas', icon: Armchair },
   { id: 'pagos', label: 'Pagos', icon: Wallet },
   { id: 'insumos', label: 'Menú', icon: UtensilsCrossed },
   { id: 'tarjeta', label: 'Tarjeta', icon: Mail },
@@ -651,7 +649,7 @@ function App() {
 
               {/* Mesas */}
               <div
-                onClick={() => setActiveTab('mesas')}
+                onClick={() => setActiveTab('invitados')}
                 style={{ ...cardStyle, cursor: 'pointer' }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
@@ -869,13 +867,6 @@ function App() {
             evento={data.evento}
             onDataChange={handleDataChange}
             onVolver={() => setActiveTab('invitados')}
-          />
-        )}
-        {activeTab === 'mesas' && (
-          <MesasPage
-            mesas={mesasConOcupacion}
-            familias={data.familias}
-            onDataChange={handleDataChange}
           />
         )}
         {activeTab === 'pagos' && (

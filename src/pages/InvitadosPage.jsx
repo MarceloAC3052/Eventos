@@ -15,6 +15,7 @@ import {
   Users,
   ChevronDown,
   ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
@@ -25,13 +26,18 @@ import {
   eliminarFamilia,
 } from '../services/invitadosService';
 import {
+  CASAS_META,
   CASAS_ORDEN,
+  actualizarMesa,
   asignarFamiliaAMesa,
   calcularMesasConOcupacion,
+  crearMesa,
   crearMesasBaseSiVacio,
+  eliminarMesa,
   formatOpcionMesaSelect,
   getEstadoDisponibilidadMesa,
   getMesas,
+  siguienteNumeroParaCasa,
 } from '../services/mesasService';
 import {
   construirMensajeInvitacion,
@@ -51,6 +57,8 @@ const MENU_LABELS = {
   vegetariano: 'Vegetariano',
   celiaco: 'Celíaco',
 };
+
+const CAPACIDADES_RAPIDAS = [8, 10, 12];
 
 const CASAS_CARD_STYLE = {
   gryffindor: {
@@ -86,7 +94,7 @@ const CASAS_CARD_STYLE = {
     gradient: `linear-gradient(135deg, rgba(133, 77, 14, 0.42) 0%, ${hpTheme.colors.bgCard} 76%)`,
   },
   gold: {
-    titulo: 'GRAN COMEDOR / MESA PRINCIPAL',
+    titulo: 'GRAN COMEDOR',
     border: 'rgba(212, 175, 55, 0.55)',
     bg: 'rgba(212, 175, 55, 0.16)',
     text: hpTheme.colors.goldLight,
@@ -371,6 +379,209 @@ function FamiliaModal({
   );
 }
 
+function MesaModal({
+  abierto,
+  mesaEditando,
+  color,
+  setColor,
+  etiquetaMesa,
+  setEtiquetaMesa,
+  capacidadMax,
+  setCapacidadMax,
+  guardando,
+  onCerrar,
+  onGuardar,
+  cardStyle,
+  inputStyle,
+}) {
+  if (!abierto) return null;
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(0,0,0,0.75)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '16px',
+        zIndex: 55,
+      }}
+    >
+      <form
+        onSubmit={onGuardar}
+        style={{
+          ...cardStyle,
+          padding: '18px',
+          width: '100%',
+          maxWidth: '420px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ fontFamily: hpTheme.fonts.heading, color: hpTheme.colors.gold }}>
+            {mesaEditando ? 'Editar Mesa' : 'Nueva Mesa'}
+          </h3>
+          <button
+            type="button"
+            onClick={onCerrar}
+            style={{ background: 'none', border: 'none', color: hpTheme.colors.textMuted }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '0.78rem',
+              color: hpTheme.colors.goldLight,
+              marginBottom: '6px',
+            }}
+          >
+            Casa
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+            {CASAS_ORDEN.map((key) => {
+              const cfg = CASAS_CARD_STYLE[key];
+              const selected = color === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setColor(key)}
+                  style={{
+                    gridColumn: key === 'gold' ? '1 / -1' : 'auto',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '9px 10px',
+                    borderRadius: '10px',
+                    backgroundColor: selected ? cfg.bg : hpTheme.colors.bgPrimary,
+                    border: `1px solid ${selected ? cfg.accent : 'rgba(255,255,255,0.08)'}`,
+                    color: selected ? cfg.text : hpTheme.colors.textSecondary,
+                    fontSize: '0.82rem',
+                    fontWeight: selected ? 600 : 400,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '999px',
+                      backgroundColor: cfg.accent,
+                      flexShrink: 0,
+                    }}
+                  />
+                  {CASAS_META[key].label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '0.78rem',
+              color: hpTheme.colors.goldLight,
+              marginBottom: '5px',
+            }}
+          >
+            Nombre / Número de mesa
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="Ej. Mesa 1, Mesa 2, Mesa Principal"
+            value={etiquetaMesa}
+            onChange={(e) => setEtiquetaMesa(e.target.value)}
+            style={inputStyle}
+          />
+          <p style={{ fontSize: '0.72rem', color: hpTheme.colors.textMuted, marginTop: '4px' }}>
+            Se mostrará como:{' '}
+            <strong style={{ color: hpTheme.colors.goldLight }}>
+              {CASAS_META[color]?.label || 'Gran Comedor'} · {etiquetaMesa.trim() || 'Mesa 1'}
+            </strong>
+          </p>
+        </div>
+
+        <div>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '0.78rem',
+              color: hpTheme.colors.goldLight,
+              marginBottom: '5px',
+            }}
+          >
+            Capacidad máxima de esta mesa (lugares)
+          </label>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              required
+              value={capacidadMax}
+              onChange={(e) => setCapacidadMax(e.target.value)}
+              style={{ ...inputStyle, flex: 1 }}
+            />
+            <div style={{ display: 'flex', gap: '5px' }}>
+              {CAPACIDADES_RAPIDAS.map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setCapacidadMax(String(num))}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: `1px solid ${
+                      Number(capacidadMax) === num ? hpTheme.colors.gold : hpTheme.colors.borderGold
+                    }`,
+                    backgroundColor:
+                      Number(capacidadMax) === num
+                        ? 'rgba(212, 175, 55, 0.22)'
+                        : hpTheme.colors.bgPrimary,
+                    color: hpTheme.colors.goldLight,
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={guardando}
+          style={{
+            backgroundColor: hpTheme.colors.gold,
+            color: hpTheme.colors.bgPrimary,
+            border: 'none',
+            borderRadius: '10px',
+            padding: '11px',
+            fontWeight: 700,
+            fontSize: '0.9rem',
+            marginTop: '4px',
+            opacity: guardando ? 0.7 : 1,
+          }}
+        >
+          {guardando ? 'Guardando...' : 'Guardar cambios'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 /** Fila compacta de familia (colapsada por defecto, desplegable al tocar) */
 function FamiliaRow({
   familia,
@@ -394,9 +605,9 @@ function FamiliaRow({
   return (
     <div
       style={{
-        backgroundColor: 'rgba(15, 23, 42, 0.74)',
+        backgroundColor: hpTheme.colors.bgCard,
         border: `1px solid ${expandida ? hpTheme.colors.gold : 'rgba(255, 255, 255, 0.08)'}`,
-        borderRadius: '11px',
+        borderRadius: '10px',
         overflow: 'hidden',
         transition: 'border-color 0.2s ease',
       }}
@@ -409,21 +620,29 @@ function FamiliaRow({
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '8px',
-          padding: '10px 11px',
+          padding: '9px 10px',
           cursor: 'pointer',
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 150px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            minWidth: 0,
+            flex: '1 1 145px',
+          }}
+        >
           <span style={{ color: hpTheme.colors.gold, display: 'flex', flexShrink: 0 }}>
-            {expandida ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            {expandida ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
           </span>
 
           <div style={{ minWidth: 0 }}>
-            <h4
+            <h5
               style={{
                 fontFamily: hpTheme.fonts.heading,
-                fontSize: '0.94rem',
+                fontSize: '0.9rem',
                 color: hpTheme.colors.goldLight,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -431,12 +650,10 @@ function FamiliaRow({
               }}
             >
               {familia.nombre}
-            </h4>
-            <p style={{ fontSize: '0.73rem', color: hpTheme.colors.textMuted, marginTop: '1px' }}>
+            </h5>
+            <p style={{ fontSize: '0.72rem', color: hpTheme.colors.textMuted, marginTop: '1px' }}>
               {cantTotal} {cantTotal === 1 ? 'integrante' : 'integrantes'}
-              {cantTotal > 0 && familia.estado !== 'no_asiste'
-                ? ` · ${cantConf} conf.`
-                : ''}
+              {cantTotal > 0 && familia.estado !== 'no_asiste' ? ` · ${cantConf} conf.` : ''}
               {mostrarEtiquetaMesa ? ` · ${mesaNombre}` : ''}
             </p>
           </div>
@@ -468,7 +685,7 @@ function FamiliaRow({
             onClick={() => onEditar(familia)}
             title="Editar familia"
             style={{
-              backgroundColor: 'rgba(30, 34, 51, 0.9)',
+              backgroundColor: 'rgba(15, 23, 42, 0.7)',
               color: hpTheme.colors.goldLight,
               border: `1px solid ${hpTheme.colors.borderGold}`,
               borderRadius: '7px',
@@ -489,14 +706,20 @@ function FamiliaRow({
               border: 'none',
               borderRadius: '999px',
               padding: '4px 8px',
-              fontSize: '0.72rem',
+              fontSize: '0.71rem',
               fontWeight: 600,
               cursor: 'pointer',
             }}
           >
-            <option value="confirmado" style={{ color: '#000' }}>Confirmado</option>
-            <option value="pendiente" style={{ color: '#000' }}>Pendiente</option>
-            <option value="no_asiste" style={{ color: '#000' }}>No asiste</option>
+            <option value="confirmado" style={{ color: '#000' }}>
+              Confirmado
+            </option>
+            <option value="pendiente" style={{ color: '#000' }}>
+              Pendiente
+            </option>
+            <option value="no_asiste" style={{ color: '#000' }}>
+              No asiste
+            </option>
           </select>
 
           <button
@@ -511,7 +734,7 @@ function FamiliaRow({
               display: 'flex',
             }}
           >
-            <Trash2 size={15} />
+            <Trash2 size={14} />
           </button>
         </div>
       </div>
@@ -520,12 +743,12 @@ function FamiliaRow({
       {expandida && (
         <div
           style={{
-            borderTop: `1px solid rgba(212, 175, 55, 0.22)`,
-            padding: '10px 11px 12px',
-            backgroundColor: 'rgba(11, 17, 32, 0.55)',
+            borderTop: '1px solid rgba(212, 175, 55, 0.22)',
+            padding: '10px 10px 11px',
+            backgroundColor: 'rgba(11, 17, 32, 0.6)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '9px',
+            gap: '8px',
           }}
         >
           {/* Selector en vivo de Casa / Mesa */}
@@ -540,7 +763,7 @@ function FamiliaRow({
           >
             <label
               htmlFor={`mesa-select-${familia.id}`}
-              style={{ fontSize: '0.74rem', color: hpTheme.colors.goldLight, fontWeight: 600 }}
+              style={{ fontSize: '0.73rem', color: hpTheme.colors.goldLight, fontWeight: 600 }}
             >
               Cambiar de mesa / casa:
             </label>
@@ -549,13 +772,13 @@ function FamiliaRow({
               value={mesaActualId || ''}
               onChange={(e) => onCambiarMesa(familia, e.target.value)}
               style={{
-                flex: '1 1 190px',
+                flex: '1 1 185px',
                 backgroundColor: hpTheme.colors.bgPrimary,
                 color: hpTheme.colors.goldLight,
                 border: `1px solid ${hpTheme.colors.borderGold}`,
                 borderRadius: '8px',
                 padding: '6px 9px',
-                fontSize: '0.76rem',
+                fontSize: '0.75rem',
                 fontWeight: 500,
                 cursor: 'pointer',
                 outline: 'none',
@@ -571,7 +794,7 @@ function FamiliaRow({
           </div>
 
           {familia.notas && (
-            <p style={{ fontSize: '0.75rem', color: hpTheme.colors.textMuted, fontStyle: 'italic' }}>
+            <p style={{ fontSize: '0.74rem', color: hpTheme.colors.textMuted, fontStyle: 'italic' }}>
               Nota: {familia.notas}
             </p>
           )}
@@ -586,7 +809,7 @@ function FamiliaRow({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  backgroundColor: hpTheme.colors.bgCard,
+                  backgroundColor: hpTheme.colors.bgSecondary,
                   borderRadius: '8px',
                   padding: '7px 10px',
                   cursor: 'pointer',
@@ -600,7 +823,7 @@ function FamiliaRow({
                   )}
                   <span
                     style={{
-                      fontSize: '0.85rem',
+                      fontSize: '0.84rem',
                       color: inv.confirmado
                         ? hpTheme.colors.textPrimary
                         : hpTheme.colors.textSecondary,
@@ -612,7 +835,7 @@ function FamiliaRow({
 
                 <span
                   style={{
-                    fontSize: '0.69rem',
+                    fontSize: '0.68rem',
                     padding: '2px 8px',
                     borderRadius: '999px',
                     backgroundColor: 'rgba(212,175,55,0.12)',
@@ -640,16 +863,19 @@ export default function InvitadosPage({
   const [filtro, setFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [casaAbierta, setCasaAbierta] = useState(null);
+  const [mesasColapsadas, setMesasColapsadas] = useState({});
   const [familiasExpandidas, setFamiliasExpandidas] = useState({});
 
-  const [modalAbierto, setModalAbierto] = useState(false);
-  const [familiaEditando, setFamiliaEditando] = useState(null);
+  // Estados de carga y optimismo
   const [guardando, setGuardando] = useState(false);
   const [cargandoMesasBase, setCargandoMesasBase] = useState(false);
+  const [creandoCasaKey, setCreandoCasaKey] = useState(null);
   const [mesasOptimistas, setMesasOptimistas] = useState({});
   const [mesasLocales, setMesasLocales] = useState(null);
 
-  // Estado del formulario de familia (crear / editar)
+  // Modal de Familia (crear / editar)
+  const [modalFamiliaAbierto, setModalFamiliaAbierto] = useState(false);
+  const [familiaEditando, setFamiliaEditando] = useState(null);
   const [nombreFamilia, setNombreFamilia] = useState('');
   const [telefono, setTelefono] = useState('');
   const [mesaId, setMesaId] = useState('');
@@ -659,9 +885,16 @@ export default function InvitadosPage({
     { nombre: '', tipo_menu: 'normal', confirmado: false },
   ]);
 
+  // Modal de Mesa (editar capacidad / nombre / casa)
+  const [modalMesaAbierto, setModalMesaAbierto] = useState(false);
+  const [mesaEditando, setMesaEditando] = useState(null);
+  const [colorMesaEdit, setColorMesaEdit] = useState('gryffindor');
+  const [etiquetaMesaEdit, setEtiquetaMesaEdit] = useState('Mesa 1');
+  const [capacidadMesaEdit, setCapacidadMesaEdit] = useState('10');
+
   const eventoIdActual = evento?.id || getActiveEventoId();
 
-  // Cargar siempre las mesas reales desde Supabase al montar la vista de Invitados
+  // Cargar siempre las mesas reales desde Supabase al montar
   const recargarMesasDesdeSupabase = useCallback(async () => {
     if (!eventoIdActual) return;
     const lista = await getMesas(eventoIdActual);
@@ -683,7 +916,7 @@ export default function InvitadosPage({
 
   const mesasBase = mesasLocales !== null ? mesasLocales : mesasProp;
 
-  // Familias aplicando cambios optimistas de mesa para feedback instantáneo
+  // Familias aplicando cambios optimistas de mesa
   const familiasConMesaActual = useMemo(
     () =>
       familias.map((f) =>
@@ -694,7 +927,7 @@ export default function InvitadosPage({
     [familias, mesasOptimistas]
   );
 
-  // Mesas con ocupación y lugares libres recalculados en vivo
+  // Mesas con ocupación y lugares disponibles recalculados en vivo
   const mesas = useMemo(
     () => calcularMesasConOcupacion(mesasBase, familiasConMesaActual),
     [mesasBase, familiasConMesaActual]
@@ -703,11 +936,12 @@ export default function InvitadosPage({
   const resumen = useMemo(() => {
     const todos = familias.flatMap((f) => f.invitados);
     const conf = todos.filter((i) => i.confirmado).length;
-    return { total: todos.length, confirmados: conf, pendientes: todos.length - conf };
-  }, [familias]);
+    const excedidas = mesas.filter((m) => m.excedida).length;
+    return { total: todos.length, confirmados: conf, pendientes: todos.length - conf, excedidas };
+  }, [familias, mesas]);
 
   const textoBusqueda = busqueda.trim().toLowerCase();
-  const hayBusquedaActiva = textoBusqueda.length > 0;
+  const mostrarListaDirecta = textoBusqueda.length > 0 || filtro !== 'todos';
 
   const familiasFiltradas = useMemo(() => {
     return familiasConMesaActual.filter((f) => {
@@ -720,21 +954,24 @@ export default function InvitadosPage({
     });
   }, [familiasConMesaActual, filtro, textoBusqueda]);
 
-  // Tarjetas por Casa (+ Gran Comedor + Sin asignar si corresponde)
+  // Tarjetas de Casa para el acordeón principal
   const bloquesPorCasa = useMemo(() => {
     const mesasPorId = new Map(mesas.map((m) => [m.id, m]));
 
     const bloquesCasas = CASAS_ORDEN.map((casaKey) => {
       const mesasCasa = mesas.filter((m) => (m.casa || m.color) === casaKey);
-      const familiasCasa = familiasFiltradas.filter((f) => {
+      const familiasCasa = familiasConMesaActual.filter((f) => {
         const m = mesasPorId.get(f.mesa_id);
         return m && (m.casa || m.color) === casaKey;
       });
 
+      const totalPersonas = mesasCasa.reduce((acc, m) => acc + m.ocupados, 0);
+      const capacidadTotal = mesasCasa.reduce((acc, m) => acc + Number(m.capacidad_max || 0), 0);
+      const excedidasCasa = mesasCasa.filter((m) => m.excedida).length;
+
       const integrantesCasa = familiasCasa.flatMap((f) =>
         f.invitados.map((inv) => ({ ...inv, estadoFamilia: f.estado }))
       );
-      const totalPersonas = integrantesCasa.length;
       const confirmados = integrantesCasa.filter(
         (i) => i.estadoFamilia !== 'no_asiste' && i.confirmado
       ).length;
@@ -753,6 +990,8 @@ export default function InvitadosPage({
         cantMesas: mesasCasa.length,
         cantFamilias: familiasCasa.length,
         totalPersonas,
+        capacidadTotal,
+        excedidasCasa,
         confirmados,
         pendientes,
         gruposMesas,
@@ -760,8 +999,7 @@ export default function InvitadosPage({
       };
     });
 
-    // Familias sin mesa asignada (o cuya mesa fue eliminada)
-    const familiasSinMesa = familiasFiltradas.filter(
+    const familiasSinMesa = familiasConMesaActual.filter(
       (f) => !f.mesa_id || !mesasPorId.has(f.mesa_id)
     );
 
@@ -782,6 +1020,8 @@ export default function InvitadosPage({
         cantMesas: 0,
         cantFamilias: familiasSinMesa.length,
         totalPersonas: integrantesSin.length,
+        capacidadTotal: 0,
+        excedidasCasa: 0,
         confirmados: confirmadosSin,
         pendientes: pendientesSin,
         gruposMesas: [{ mesa: null, familias: familiasSinMesa }],
@@ -790,12 +1030,17 @@ export default function InvitadosPage({
     }
 
     return bloquesCasas;
-  }, [mesas, familiasFiltradas]);
+  }, [mesas, familiasConMesaActual]);
 
   const toggleExpandirFamilia = (famId) => {
     setFamiliasExpandidas((prev) => ({ ...prev, [famId]: !prev[famId] }));
   };
 
+  const toggleColapsarMesa = (mId) => {
+    setMesasColapsadas((prev) => ({ ...prev, [mId]: !prev[mId] }));
+  };
+
+  // Acciones de Mesas (dentro de la misma pestaña unificada)
   const handleCargarMesasBase = async () => {
     if (!eventoIdActual || cargandoMesasBase) return;
     setCargandoMesasBase(true);
@@ -810,7 +1055,73 @@ export default function InvitadosPage({
     }
   };
 
-  const abrirModalNueva = () => {
+  const handleAgregarMesaRapidaEnCasa = async (casaKey) => {
+    if (creandoCasaKey) return;
+    setCreandoCasaKey(casaKey);
+    try {
+      const siguiente = siguienteNumeroParaCasa(mesas, casaKey);
+      await crearMesa({
+        color: casaKey,
+        numero: siguiente,
+        etiquetaMesa: `Mesa ${siguiente}`,
+        capacidad_max: casaKey === 'gold' ? 12 : 10,
+      });
+      await recargarMesasDesdeSupabase();
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'No se pudo crear la nueva mesa.');
+    } finally {
+      setCreandoCasaKey(null);
+    }
+  };
+
+  const abrirModalEditarMesa = (mesa) => {
+    setMesaEditando(mesa);
+    setColorMesaEdit(mesa.casa || mesa.color || 'gryffindor');
+    setEtiquetaMesaEdit(mesa.etiquetaMesa || `Mesa ${mesa.numero || 1}`);
+    setCapacidadMesaEdit(String(mesa.capacidad_max || 10));
+    setModalMesaAbierto(true);
+  };
+
+  const handleGuardarMesa = async (e) => {
+    e.preventDefault();
+    if (!mesaEditando || !etiquetaMesaEdit.trim() || guardando) return;
+    setGuardando(true);
+    try {
+      await actualizarMesa(mesaEditando.id, {
+        etiquetaMesa: etiquetaMesaEdit.trim(),
+        capacidad_max: Number(capacidadMesaEdit) || 10,
+        color: colorMesaEdit,
+      });
+      setModalMesaAbierto(false);
+      setMesaEditando(null);
+      await recargarMesasDesdeSupabase();
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'Error al actualizar la mesa.');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const handleEliminarMesa = async (mesa) => {
+    if (
+      window.confirm(
+        `¿Eliminar "${mesa.nombreCompleto}"? Las familias asignadas quedarán sin mesa.`
+      )
+    ) {
+      try {
+        await eliminarMesa(mesa.id, mesa.nombreCompleto);
+        await recargarMesasDesdeSupabase();
+        await onDataChange();
+      } catch (err) {
+        window.alert(err?.message || 'Error al eliminar la mesa.');
+      }
+    }
+  };
+
+  // Acciones de Familias
+  const abrirModalNuevaFamilia = () => {
     setFamiliaEditando(null);
     setNombreFamilia('');
     setTelefono('');
@@ -818,11 +1129,11 @@ export default function InvitadosPage({
     setEstadoFamilia('pendiente');
     setNotas('');
     setIntegrantes([{ nombre: '', tipo_menu: 'normal', confirmado: false }]);
-    setModalAbierto(true);
+    setModalFamiliaAbierto(true);
     recargarMesasDesdeSupabase();
   };
 
-  const abrirModalEditar = (familia) => {
+  const abrirModalEditarFamilia = (familia) => {
     setFamiliaEditando(familia);
     setNombreFamilia(familia.nombre || '');
     setTelefono(familia.telefono_whatsapp || '');
@@ -839,7 +1150,7 @@ export default function InvitadosPage({
           }))
         : [{ nombre: '', tipo_menu: 'normal', confirmado: false }]
     );
-    setModalAbierto(true);
+    setModalFamiliaAbierto(true);
     recargarMesasDesdeSupabase();
   };
 
@@ -892,7 +1203,7 @@ export default function InvitadosPage({
       setEstadoFamilia('pendiente');
       setNotas('');
       setIntegrantes([{ nombre: '', tipo_menu: 'normal', confirmado: false }]);
-      setModalAbierto(false);
+      setModalFamiliaAbierto(false);
       await onDataChange();
     } catch (err) {
       window.alert(err?.message || 'Error al guardar la familia.');
@@ -941,6 +1252,7 @@ export default function InvitadosPage({
   };
 
   const handleCambiarMesaRapido = async (familia, nuevaMesaId) => {
+    if (!familia) return;
     const mesaDestino = mesas.find((m) => m.id === nuevaMesaId);
     setMesasOptimistas((prev) => ({ ...prev, [familia.id]: nuevaMesaId }));
     try {
@@ -986,7 +1298,7 @@ export default function InvitadosPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Encabezado y botones principales */}
+      {/* 1. Cabecera compacta */}
       <div
         style={{
           display: 'flex',
@@ -1005,7 +1317,8 @@ export default function InvitadosPage({
               textTransform: 'uppercase',
             }}
           >
-            {resumen.total} personas · {resumen.confirmados} confirmados · {resumen.pendientes} pendientes
+            {resumen.confirmados} confirmados · {resumen.pendientes} pendientes ({resumen.total}{' '}
+            total)
           </p>
           <h2
             style={{
@@ -1015,7 +1328,7 @@ export default function InvitadosPage({
               marginTop: '2px',
             }}
           >
-            Invitados y Familias
+            Invitados y Mesas
           </h2>
         </div>
 
@@ -1044,7 +1357,7 @@ export default function InvitadosPage({
           )}
 
           <button
-            onClick={abrirModalNueva}
+            onClick={abrirModalNuevaFamilia}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -1063,6 +1376,29 @@ export default function InvitadosPage({
           </button>
         </div>
       </div>
+
+      {/* Alerta global si alguna mesa supera su capacidad */}
+      {resumen.excedidas > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '9px',
+            backgroundColor: hpTheme.colors.gryffindor.bg,
+            border: `1px solid ${hpTheme.colors.gryffindor.light}`,
+            borderRadius: '12px',
+            padding: '9px 13px',
+            color: hpTheme.colors.gryffindor.text,
+            fontSize: '0.82rem',
+          }}
+        >
+          <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+          <span>
+            Hay {resumen.excedidas} mesa(s) con capacidad excedida. Abrí la Casa marcada para agregar
+            una mesa o reasignar familias.
+          </span>
+        </div>
+      )}
 
       {/* Aviso si el evento aún no tiene mesas creadas */}
       {mesasLocales !== null && mesas.length === 0 && (
@@ -1165,14 +1501,42 @@ export default function InvitadosPage({
         })}
       </div>
 
-      {/* MODO BÚSQUEDA DIRECTA: muestra coincidencias sin tener que entrar casa por casa */}
-      {hayBusquedaActiva ? (
+      {/* MODO FILTRADO / BÚSQUEDA DIRECTA: muestra familias sin obligar a abrir cada Casa */}
+      {mostrarListaDirecta ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <p style={{ fontSize: '0.78rem', color: hpTheme.colors.goldLight }}>
-            {familiasFiltradas.length}{' '}
-            {familiasFiltradas.length === 1 ? 'resultado encontrado' : 'resultados encontrados'} para
-            &ldquo;{busqueda.trim()}&rdquo;
-          </p>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '6px',
+            }}
+          >
+            <p style={{ fontSize: '0.78rem', color: hpTheme.colors.goldLight }}>
+              {familiasFiltradas.length}{' '}
+              {familiasFiltradas.length === 1 ? 'familia encontrada' : 'familias encontradas'}
+              {textoBusqueda ? ` para "${busqueda.trim()}"` : ''}
+              {filtro !== 'todos'
+                ? ` · Estado: ${FILTROS.find((f) => f.id === filtro)?.label}`
+                : ''}
+            </p>
+            {filtro !== 'todos' && !textoBusqueda && (
+              <button
+                type="button"
+                onClick={() => setFiltro('todos')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: hpTheme.colors.textMuted,
+                  fontSize: '0.75rem',
+                  textDecoration: 'underline',
+                }}
+              >
+                Volver a vista por Casas
+              </button>
+            )}
+          </div>
 
           {familiasFiltradas.length === 0 ? (
             <div
@@ -1183,7 +1547,7 @@ export default function InvitadosPage({
                 padding: '28px',
               }}
             >
-              No hay familias ni invitados que coincidan con la búsqueda.
+              No hay familias que coincidan con el criterio seleccionado.
             </div>
           ) : (
             familiasFiltradas.map((familia) => (
@@ -1196,7 +1560,7 @@ export default function InvitadosPage({
                 mostrarEtiquetaMesa={true}
                 onToggleExpandir={() => toggleExpandirFamilia(familia.id)}
                 onWhatsApp={handleWhatsApp}
-                onEditar={abrirModalEditar}
+                onEditar={abrirModalEditarFamilia}
                 onCambiarEstado={handleCambiarEstado}
                 onEliminar={handleEliminarFamilia}
                 onCambiarMesa={handleCambiarMesaRapido}
@@ -1206,11 +1570,12 @@ export default function InvitadosPage({
           )}
         </div>
       ) : (
-        /* MODO PRINCIPAL: RECTÁNGULOS POR CASA (desplegables por Mesa y Familia) */
+        /* 2 & 3. ACORDEÓN POR CASAS -> MESAS INDIVIDUALES -> FAMILIAS COLAPSADAS */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {bloquesPorCasa.map((bloque) => {
             const abierta = casaAbierta === bloque.key;
             const { estilo } = bloque;
+            const creandoEstaCasa = creandoCasaKey === bloque.key;
             const IconoCasa =
               bloque.key === 'gold' ? Crown : bloque.esSinAsignar ? Users : Shield;
 
@@ -1219,13 +1584,19 @@ export default function InvitadosPage({
                 key={bloque.key}
                 style={{
                   background: estilo.gradient,
-                  border: `1px solid ${abierta ? hpTheme.colors.gold : estilo.border}`,
+                  border: `1px solid ${
+                    bloque.excedidasCasa > 0
+                      ? hpTheme.colors.gryffindor.light
+                      : abierta
+                        ? hpTheme.colors.gold
+                        : estilo.border
+                  }`,
                   borderRadius: '15px',
                   overflow: 'hidden',
                   transition: 'border-color 0.2s ease',
                 }}
               >
-                {/* Rectángulo clickeable de la Casa */}
+                {/* Encabezado cerrado/abierto de la Casa */}
                 <button
                   type="button"
                   onClick={() => setCasaAbierta(abierta ? null : bloque.key)}
@@ -1261,16 +1632,46 @@ export default function InvitadosPage({
                     </div>
 
                     <div style={{ minWidth: 0 }}>
-                      <h3
+                      <div
                         style={{
-                          fontFamily: hpTheme.fonts.heading,
-                          fontSize: '1.02rem',
-                          letterSpacing: '0.05em',
-                          color: estilo.text,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          flexWrap: 'wrap',
                         }}
                       >
-                        {estilo.titulo}
-                      </h3>
+                        <h3
+                          style={{
+                            fontFamily: hpTheme.fonts.heading,
+                            fontSize: '1.02rem',
+                            letterSpacing: '0.05em',
+                            color: estilo.text,
+                          }}
+                        >
+                          {estilo.titulo}
+                        </h3>
+
+                        {bloque.excedidasCasa > 0 && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              backgroundColor: hpTheme.colors.gryffindor.bg,
+                              border: `1px solid ${hpTheme.colors.gryffindor.light}`,
+                              color: hpTheme.colors.gryffindor.text,
+                              borderRadius: '999px',
+                              padding: '2px 8px',
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            <AlertTriangle size={11} />
+                            {bloque.excedidasCasa}{' '}
+                            {bloque.excedidasCasa === 1 ? 'excedida' : 'excedidas'}
+                          </span>
+                        )}
+                      </div>
 
                       <p
                         style={{
@@ -1279,28 +1680,34 @@ export default function InvitadosPage({
                           marginTop: '3px',
                         }}
                       >
-                        {!bloque.esSinAsignar && (
+                        {!bloque.esSinAsignar ? (
                           <>
                             <strong>{bloque.cantMesas}</strong>{' '}
                             {bloque.cantMesas === 1 ? 'mesa' : 'mesas'} ·{' '}
+                            <strong style={{ color: hpTheme.colors.goldLight }}>
+                              {bloque.totalPersonas} / {bloque.capacidadTotal}
+                            </strong>{' '}
+                            personas
+                          </>
+                        ) : (
+                          <>
+                            <strong>{bloque.cantFamilias}</strong>{' '}
+                            {bloque.cantFamilias === 1 ? 'familia' : 'familias'} ·{' '}
+                            <strong style={{ color: hpTheme.colors.goldLight }}>
+                              {bloque.totalPersonas}
+                            </strong>{' '}
+                            personas
                           </>
                         )}
-                        <strong>{bloque.cantFamilias}</strong>{' '}
-                        {bloque.cantFamilias === 1 ? 'familia' : 'familias'}
                       </p>
 
                       <p
                         style={{
-                          fontSize: '0.75rem',
+                          fontSize: '0.73rem',
                           color: hpTheme.colors.textMuted,
                           marginTop: '2px',
                         }}
                       >
-                        <strong style={{ color: hpTheme.colors.goldLight }}>
-                          {bloque.totalPersonas}{' '}
-                          {bloque.totalPersonas === 1 ? 'persona' : 'personas'}
-                        </strong>{' '}
-                        ·{' '}
                         <span style={{ color: hpTheme.colors.slytherin.text }}>
                           {bloque.confirmados} confirmados
                         </span>{' '}
@@ -1324,16 +1731,16 @@ export default function InvitadosPage({
                   </span>
                 </button>
 
-                {/* Contenido desplegado de esta Casa (agrupado por Mesa) */}
+                {/* Contenido expandido de la Casa */}
                 {abierta && (
                   <div
                     style={{
                       borderTop: `1px solid ${estilo.border}`,
-                      padding: '12px 14px 14px',
-                      backgroundColor: 'rgba(11, 17, 32, 0.45)',
+                      padding: '13px 14px 15px',
+                      backgroundColor: 'rgba(11, 17, 32, 0.48)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '14px',
+                      gap: '12px',
                     }}
                   >
                     {bloque.esSinAsignar ? (
@@ -1347,7 +1754,7 @@ export default function InvitadosPage({
                             expandida={Boolean(familiasExpandidas[fam.id])}
                             onToggleExpandir={() => toggleExpandirFamilia(fam.id)}
                             onWhatsApp={handleWhatsApp}
-                            onEditar={abrirModalEditar}
+                            onEditar={abrirModalEditarFamilia}
                             onCambiarEstado={handleCambiarEstado}
                             onEliminar={handleEliminarFamilia}
                             onCambiarMesa={handleCambiarMesaRapido}
@@ -1355,100 +1762,319 @@ export default function InvitadosPage({
                           />
                         ))}
                       </div>
-                    ) : bloque.gruposMesas.length === 0 ? (
-                      <p style={{ fontSize: '0.82rem', color: hpTheme.colors.textMuted }}>
-                        Esta casa aún no tiene mesas creadas. Podés agregarlas desde la pestaña Mesas.
-                      </p>
                     ) : (
-                      bloque.gruposMesas.map(({ mesa, familias: familiasEnMesa }) => {
-                        const estadoDisp = getEstadoDisponibilidadMesa(mesa);
-                        const colorEstado =
-                          estadoDisp.tipo === 'excedida'
-                            ? hpTheme.colors.gryffindor.text
-                            : estadoDisp.tipo === 'completa'
-                              ? hpTheme.colors.textSecondary
-                              : hpTheme.colors.slytherin.text;
-
-                        // Si hay filtro de estado activo y esta mesa no tiene coincidencias, omitirla
-                        if (filtro !== 'todos' && familiasEnMesa.length === 0) {
-                          return null;
-                        }
-
-                        return (
-                          <div
-                            key={mesa.id}
-                            style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+                      <>
+                        {/* Botón + Agregar mesa dentro de la Casa */}
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span style={{ fontSize: '0.75rem', color: hpTheme.colors.textMuted }}>
+                            {bloque.cantFamilias}{' '}
+                            {bloque.cantFamilias === 1 ? 'familia asignada' : 'familias asignadas'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={creandoEstaCasa}
+                            onClick={() => handleAgregarMesaRapidaEnCasa(bloque.key)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                              color: estilo.text,
+                              border: `1px solid ${estilo.border}`,
+                              borderRadius: '9px',
+                              padding: '7px 12px',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              opacity: creandoEstaCasa ? 0.65 : 1,
+                            }}
                           >
-                            {/* Encabezado de Mesa con lugares libres */}
-                            <div
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                gap: '8px',
-                                paddingBottom: '4px',
-                                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              <span
-                                style={{
-                                  fontFamily: hpTheme.fonts.heading,
-                                  fontSize: '0.86rem',
-                                  color: hpTheme.colors.goldLight,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {mesa.etiquetaMesa}
-                              </span>
-                              <span style={{ fontSize: '0.74rem', color: hpTheme.colors.textMuted }}>
-                                {mesa.ocupados} / {mesa.capacidad_max} lug. ·{' '}
-                                <strong style={{ color: colorEstado }}>{estadoDisp.texto}</strong>
-                              </span>
-                            </div>
+                            <Plus size={15} />
+                            {creandoEstaCasa ? 'Agregando...' : 'Agregar mesa'}
+                          </button>
+                        </div>
 
-                            {familiasEnMesa.length === 0 ? (
-                              <p
-                                style={{
-                                  fontSize: '0.78rem',
-                                  color: hpTheme.colors.textMuted,
-                                  fontStyle: 'italic',
-                                  paddingLeft: '4px',
-                                }}
-                              >
-                                Sin familias asignadas en {mesa.etiquetaMesa}.
-                              </p>
-                            ) : (
-                              familiasEnMesa.map((fam) => (
-                                <FamiliaRow
-                                  key={fam.id}
-                                  familia={fam}
-                                  mesas={mesas}
-                                  mesaActualId={fam.mesa_id}
-                                  expandida={Boolean(familiasExpandidas[fam.id])}
-                                  onToggleExpandir={() => toggleExpandirFamilia(fam.id)}
-                                  onWhatsApp={handleWhatsApp}
-                                  onEditar={abrirModalEditar}
-                                  onCambiarEstado={handleCambiarEstado}
-                                  onEliminar={handleEliminarFamilia}
-                                  onCambiarMesa={handleCambiarMesaRapido}
-                                  onToggleIntegrante={handleToggleIntegrante}
-                                />
-                              ))
-                            )}
+                        {bloque.gruposMesas.length === 0 ? (
+                          <div
+                            style={{
+                              backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                              borderRadius: '11px',
+                              padding: '14px',
+                              fontSize: '0.82rem',
+                              color: hpTheme.colors.textMuted,
+                              textAlign: 'center',
+                            }}
+                          >
+                            Sin mesas todavía. Tocá <strong>+ Agregar mesa</strong> para crear Mesa
+                            1.
                           </div>
-                        );
-                      })
-                    )}
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {bloque.gruposMesas.map(({ mesa, familias: familiasEnMesa }) => {
+                              const porcentaje =
+                                mesa.capacidad_max > 0
+                                  ? Math.min(
+                                      Math.round((mesa.ocupados / mesa.capacidad_max) * 100),
+                                      100
+                                    )
+                                  : 0;
+                              const estadoDisp = getEstadoDisponibilidadMesa(mesa);
+                              const colorEstado =
+                                estadoDisp.tipo === 'excedida'
+                                  ? hpTheme.colors.gryffindor.text
+                                  : estadoDisp.tipo === 'completa'
+                                    ? hpTheme.colors.textSecondary
+                                    : hpTheme.colors.slytherin.text;
+                              const mesaPlegada = Boolean(mesasColapsadas[mesa.id]);
+                              const familiasDisponibles = familiasConMesaActual.filter(
+                                (f) => f.mesa_id !== mesa.id
+                              );
 
-                    {!bloque.esSinAsignar &&
-                      filtro !== 'todos' &&
-                      bloque.cantFamilias === 0 && (
-                        <p style={{ fontSize: '0.8rem', color: hpTheme.colors.textMuted }}>
-                          No hay familias con estado &ldquo;
-                          {FILTROS.find((f) => f.id === filtro)?.label}&rdquo; en esta casa.
-                        </p>
-                      )}
+                              return (
+                                <div
+                                  key={mesa.id}
+                                  style={{
+                                    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+                                    border: `1px solid ${
+                                      mesa.excedida
+                                        ? hpTheme.colors.gryffindor.light
+                                        : 'rgba(255,255,255,0.08)'
+                                    }`,
+                                    borderRadius: '12px',
+                                    padding: '12px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '9px',
+                                  }}
+                                >
+                                  {/* Encabezado de Mesa con editar/borrar */}
+                                  <div
+                                    onClick={() => toggleColapsarMesa(mesa.id)}
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'flex-start',
+                                      gap: '8px',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                                      <span
+                                        style={{
+                                          color: hpTheme.colors.gold,
+                                          display: 'flex',
+                                          marginTop: '2px',
+                                        }}
+                                      >
+                                        {mesaPlegada ? (
+                                          <ChevronRight size={15} />
+                                        ) : (
+                                          <ChevronDown size={15} />
+                                        )}
+                                      </span>
+                                      <div>
+                                        <h4
+                                          style={{
+                                            fontFamily: hpTheme.fonts.heading,
+                                            fontSize: '0.94rem',
+                                            color: hpTheme.colors.goldLight,
+                                          }}
+                                        >
+                                          {mesa.etiquetaMesa}
+                                        </h4>
+                                        <p
+                                          style={{
+                                            fontSize: '0.74rem',
+                                            color: hpTheme.colors.textMuted,
+                                            marginTop: '2px',
+                                          }}
+                                        >
+                                          <strong
+                                            style={{
+                                              color: mesa.excedida
+                                                ? hpTheme.colors.gryffindor.text
+                                                : hpTheme.colors.textPrimary,
+                                            }}
+                                          >
+                                            {mesa.ocupados} / {mesa.capacidad_max}
+                                          </strong>{' '}
+                                          ·{' '}
+                                          <span style={{ color: colorEstado, fontWeight: 600 }}>
+                                            {estadoDisp.texto}
+                                          </span>
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirModalEditarMesa(mesa)}
+                                        title="Editar capacidad y nombre de esta mesa"
+                                        style={{
+                                          background: 'rgba(30, 34, 51, 0.85)',
+                                          border: `1px solid ${hpTheme.colors.borderGold}`,
+                                          borderRadius: '7px',
+                                          color: hpTheme.colors.goldLight,
+                                          padding: '5px',
+                                          display: 'flex',
+                                        }}
+                                      >
+                                        <Pencil size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleEliminarMesa(mesa)}
+                                        title="Eliminar mesa"
+                                        style={{
+                                          background: 'rgba(30, 34, 51, 0.85)',
+                                          border: '1px solid rgba(220, 38, 38, 0.35)',
+                                          borderRadius: '7px',
+                                          color: hpTheme.colors.gryffindor.text,
+                                          padding: '5px',
+                                          display: 'flex',
+                                        }}
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Barra de progreso individual */}
+                                  <div>
+                                    <div
+                                      style={{
+                                        height: '6px',
+                                        backgroundColor: '#090E1C',
+                                        borderRadius: '999px',
+                                        overflow: 'hidden',
+                                      }}
+                                    >
+                                      <div
+                                        style={{
+                                          width: `${porcentaje}%`,
+                                          height: '100%',
+                                          backgroundColor: mesa.excedida
+                                            ? hpTheme.colors.gryffindor.light
+                                            : estilo.accent,
+                                          transition: 'width 0.25s ease',
+                                        }}
+                                      />
+                                    </div>
+
+                                    {mesa.excedida && (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '5px',
+                                          marginTop: '6px',
+                                          color: hpTheme.colors.gryffindor.text,
+                                          fontSize: '0.74rem',
+                                          fontWeight: 600,
+                                        }}
+                                      >
+                                        <AlertTriangle size={13} />
+                                        <span>
+                                          Supera la capacidad por{' '}
+                                          {mesa.ocupados - mesa.capacidad_max} lugar(es)
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* Contenido de la Mesa (desplegable rápido + familias compactas) */}
+                                  {!mesaPlegada && (
+                                    <>
+                                      {familiasDisponibles.length > 0 && (
+                                        <select
+                                          value=""
+                                          onChange={(e) => {
+                                            const famElegida = familiasConMesaActual.find(
+                                              (f) => f.id === e.target.value
+                                            );
+                                            handleCambiarMesaRapido(famElegida, mesa.id);
+                                          }}
+                                          style={{
+                                            ...inputStyle,
+                                            padding: '7px 9px',
+                                            fontSize: '0.76rem',
+                                            color: hpTheme.colors.goldLight,
+                                            cursor: 'pointer',
+                                          }}
+                                        >
+                                          <option value="">
+                                            + Asignar familia a {mesa.etiquetaMesa}...
+                                          </option>
+                                          {familiasDisponibles.map((fam) => {
+                                            const mesaActual = mesas.find(
+                                              (m) => m.id === fam.mesa_id
+                                            )?.nombreCompleto;
+                                            return (
+                                              <option key={fam.id} value={fam.id}>
+                                                {fam.nombre} ({fam.invitados.length} pers.)
+                                                {mesaActual ? ` · en ${mesaActual}` : ' · sin mesa'}
+                                              </option>
+                                            );
+                                          })}
+                                        </select>
+                                      )}
+
+                                      {familiasEnMesa.length === 0 ? (
+                                        <p
+                                          style={{
+                                            fontSize: '0.76rem',
+                                            color: hpTheme.colors.textMuted,
+                                            fontStyle: 'italic',
+                                          }}
+                                        >
+                                          Mesa libre.
+                                        </p>
+                                      ) : (
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '7px',
+                                          }}
+                                        >
+                                          {familiasEnMesa.map((fam) => (
+                                            <FamiliaRow
+                                              key={fam.id}
+                                              familia={fam}
+                                              mesas={mesas}
+                                              mesaActualId={fam.mesa_id}
+                                              expandida={Boolean(familiasExpandidas[fam.id])}
+                                              onToggleExpandir={() => toggleExpandirFamilia(fam.id)}
+                                              onWhatsApp={handleWhatsApp}
+                                              onEditar={abrirModalEditarFamilia}
+                                              onCambiarEstado={handleCambiarEstado}
+                                              onEliminar={handleEliminarFamilia}
+                                              onCambiarMesa={handleCambiarMesaRapido}
+                                              onToggleIntegrante={handleToggleIntegrante}
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </section>
@@ -1459,7 +2085,7 @@ export default function InvitadosPage({
 
       {/* Modal Agregar / Editar Familia */}
       <FamiliaModal
-        abierto={modalAbierto}
+        abierto={modalFamiliaAbierto}
         familiaEditando={familiaEditando}
         mesas={mesas}
         guardando={guardando}
@@ -1480,10 +2106,30 @@ export default function InvitadosPage({
         onQuitarIntegrante={handleQuitarIntegrante}
         onCargarMesasBase={handleCargarMesasBase}
         onCerrar={() => {
-          setModalAbierto(false);
+          setModalFamiliaAbierto(false);
           setFamiliaEditando(null);
         }}
         onGuardar={handleGuardarFamilia}
+        cardStyle={cardStyle}
+        inputStyle={inputStyle}
+      />
+
+      {/* Modal Editar Mesa */}
+      <MesaModal
+        abierto={modalMesaAbierto}
+        mesaEditando={mesaEditando}
+        color={colorMesaEdit}
+        setColor={setColorMesaEdit}
+        etiquetaMesa={etiquetaMesaEdit}
+        setEtiquetaMesa={setEtiquetaMesaEdit}
+        capacidadMax={capacidadMesaEdit}
+        setCapacidadMax={setCapacidadMesaEdit}
+        guardando={guardando}
+        onCerrar={() => {
+          setModalMesaAbierto(false);
+          setMesaEditando(null);
+        }}
+        onGuardar={handleGuardarMesa}
         cardStyle={cardStyle}
         inputStyle={inputStyle}
       />

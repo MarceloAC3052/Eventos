@@ -38,119 +38,206 @@ const formatFechaHoraImpresion = (fechaDate) =>
     minute: '2-digit',
   }).format(fechaDate);
 
-const formatIntegrantesResumen = (familia) => {
-  const lista = familia.invitados || [];
-  if (lista.length === 0) return '';
-  if (lista.length === 1 && lista[0].nombre.trim().toLowerCase() === familia.nombre.trim().toLowerCase()) {
-    const menu = MENU_LABELS[lista[0].tipo_menu];
-    return menu ? `Menú ${menu}` : '';
-  }
-  return lista
-    .map((inv) => {
-      const menu = MENU_LABELS[inv.tipo_menu];
-      return menu ? `${inv.nombre} (${menu})` : inv.nombre;
+const construirCasillerosIntegrantes = (familia, cantidadTotal) => {
+  const nombreFamNorm = (familia.nombre || '').trim().toLowerCase();
+  const listaRaw = Array.isArray(familia.invitados) ? familia.invitados : [];
+
+  const integrantesValidos = listaRaw
+    .map((inv, idx) => {
+      const nombre = (inv?.nombre || '').trim();
+      const esPlaceholderNumerado =
+        nombre.toLowerCase() === `${nombreFamNorm} #${idx + 1}` ||
+        nombre.toLowerCase() === `invitado #${idx + 1}`;
+      return {
+        id: inv?.id || `${familia.id}-${idx + 1}`,
+        nombre: esPlaceholderNumerado ? '' : nombre,
+        menuTag: MENU_LABELS[inv?.tipo_menu] || '',
+      };
     })
-    .join(' · ');
+    .filter((i) => i.nombre || listaRaw.length > 0);
+
+  const total = Math.max(1, cantidadTotal, integrantesValidos.length);
+  const resultado = [];
+
+  for (let i = 0; i < total; i += 1) {
+    const item = integrantesValidos[i];
+    if (item && item.nombre) {
+      resultado.push(item);
+    } else {
+      resultado.push({
+        id: `${familia.id}-slot-${i + 1}`,
+        nombre: '',
+        menuTag: item?.menuTag || '',
+      });
+    }
+  }
+
+  return resultado;
 };
 
-function FilaFamiliaPortero({ item }) {
-  const detalleIntegrantes = formatIntegrantesResumen(item.familia);
+function BloqueFamiliaPortero({ item }) {
+  const casilleros = construirCasillerosIntegrantes(item.familia, item.cantidad);
 
   return (
-    <tr
+    <article
       className="print-avoid-break"
       style={{
-        borderBottom: '1px solid #CBD5E1',
-      }}
-    >
-      <td style={{ padding: '8px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-        <span
-          aria-hidden="true"
-          style={{
-            display: 'inline-block',
-            width: '15px',
-            height: '15px',
-            border: '1.5px solid #111111',
-            borderRadius: '2px',
-            verticalAlign: 'middle',
-          }}
-        />
-      </td>
-      <td style={{ padding: '8px 8px', verticalAlign: 'middle' }}>
-        <div style={{ fontWeight: 700, color: '#111111', fontSize: '9.6pt' }}>
-          {item.familia.nombre}
-        </div>
-        {detalleIntegrantes && (
-          <div style={{ fontSize: '8pt', color: '#475569', marginTop: '2px', lineHeight: 1.3 }}>
-            {detalleIntegrantes}
-          </div>
-        )}
-      </td>
-      <td
-        style={{
-          padding: '8px 6px',
-          textAlign: 'center',
-          verticalAlign: 'middle',
-          fontWeight: 700,
-          fontSize: '10pt',
-          color: '#111111',
-        }}
-      >
-        {item.cantidad}
-      </td>
-      <td
-        style={{
-          padding: '8px 8px',
-          verticalAlign: 'middle',
-          fontWeight: 600,
-          color: '#1E293B',
-          fontSize: '9.2pt',
-        }}
-      >
-        {item.nombreMesa}
-      </td>
-    </tr>
-  );
-}
-
-function TablaPortero({ filas }) {
-  return (
-    <table
-      style={{
+        border: '1px solid #94A3B8',
+        borderRadius: '5px',
+        backgroundColor: '#FFFFFF',
+        display: 'flex',
+        alignItems: 'stretch',
         width: '100%',
-        borderCollapse: 'collapse',
-        fontSize: '9.3pt',
-        color: '#111111',
+        boxSizing: 'border-box',
       }}
     >
-      <thead>
-        <tr
+      {/* Columna principal: Familia + Casa/Mesa + grilla 2 columnas de casilleros individuales */}
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          padding: '7px 10px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+        }}
+      >
+        {/* Encabezado de la familia */}
+        <div
           style={{
-            borderBottom: '1.5px solid #94A3B8',
-            backgroundColor: '#F8FAFC',
-            fontSize: '8.2pt',
-            color: '#334155',
-            textTransform: 'uppercase',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'baseline',
+            gap: '4px 6px',
+            borderBottom: '1px solid #E2E8F0',
+            paddingBottom: '4px',
           }}
         >
-          <th style={{ width: '8%', padding: '7px 6px', textAlign: 'center' }}>☐</th>
-          <th style={{ width: '48%', padding: '7px 8px', textAlign: 'left' }}>
-            Familia / Invitado
-          </th>
-          <th style={{ width: '16%', padding: '7px 6px', textAlign: 'center' }}>
-            Cant. personas
-          </th>
-          <th style={{ width: '28%', padding: '7px 8px', textAlign: 'left' }}>
-            Casa / Mesa asignada
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {filas.map((item) => (
-          <FilaFamiliaPortero key={item.familia.id} item={item} />
-        ))}
-      </tbody>
-    </table>
+          <span
+            style={{
+              fontWeight: 700,
+              color: '#111111',
+              fontSize: '9.8pt',
+              lineHeight: 1.2,
+            }}
+          >
+            {item.familia.nombre}
+          </span>
+          <span style={{ color: '#64748B', fontSize: '8.5pt' }}>·</span>
+          <span
+            style={{
+              fontWeight: 600,
+              color: '#334155',
+              fontSize: '8.6pt',
+              lineHeight: 1.2,
+            }}
+          >
+            {item.nombreMesa}
+          </span>
+        </div>
+
+        {/* Grilla compacta de 2 columnas con casillero individual por integrante */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '4px 12px',
+          }}
+        >
+          {casilleros.map((persona) => (
+            <div
+              key={persona.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                minWidth: 0,
+                fontSize: '8.9pt',
+                color: '#111111',
+                lineHeight: 1.25,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  display: 'inline-block',
+                  width: '13px',
+                  height: '13px',
+                  border: '1.5px solid #111111',
+                  borderRadius: '2px',
+                  flexShrink: 0,
+                  backgroundColor: '#FFFFFF',
+                }}
+              />
+              {persona.nombre ? (
+                <span
+                  style={{
+                    overflowWrap: 'anywhere',
+                    fontWeight: 500,
+                  }}
+                >
+                  {persona.nombre}
+                  {persona.menuTag && (
+                    <span style={{ color: '#475569', fontSize: '8pt', fontWeight: 600 }}>
+                      {' '}
+                      ({persona.menuTag})
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span
+                  style={{
+                    flex: 1,
+                    borderBottom: '1px dotted #94A3B8',
+                    height: '12px',
+                    maxWidth: '115px',
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Columna derecha: espacio manuscrito para conteo de ingreso (___ / N) */}
+      <div
+        style={{
+          width: '74px',
+          flexShrink: 0,
+          borderLeft: '1px solid #CBD5E1',
+          backgroundColor: '#F8FAFC',
+          padding: '6px 6px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          gap: '3px',
+        }}
+      >
+        <span
+          style={{
+            fontSize: '6.8pt',
+            color: '#475569',
+            textTransform: 'uppercase',
+            fontWeight: 600,
+            letterSpacing: '0.03em',
+          }}
+        >
+          Ingresó
+        </span>
+        <span
+          style={{
+            fontSize: '9.8pt',
+            fontWeight: 700,
+            color: '#111111',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          ___ / {item.cantidad}
+        </span>
+      </div>
+    </article>
   );
 }
 
@@ -176,6 +263,9 @@ function HojaListaPuerta({
   return (
     <div
       style={{
+        width: '100%',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
         backgroundColor: '#FFFFFF',
         color: '#111111',
         fontFamily: "'Inter', Arial, sans-serif",
@@ -185,19 +275,19 @@ function HojaListaPuerta({
       <header
         style={{
           borderBottom: '2px solid #111111',
-          paddingBottom: '10px',
-          marginBottom: '14px',
+          paddingBottom: '9px',
+          marginBottom: '12px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-end',
-          gap: '12px',
+          gap: '8px 12px',
           flexWrap: 'wrap',
         }}
       >
-        <div>
+        <div style={{ minWidth: 0 }}>
           <h1
             style={{
-              fontSize: '16.5pt',
+              fontSize: '15pt',
               fontWeight: 700,
               color: '#111111',
               margin: 0,
@@ -206,8 +296,7 @@ function HojaListaPuerta({
           >
             Control de ingreso · 15 años de {quinceanera}
           </h1>
-          <p style={{ fontSize: '9.2pt', color: '#333333', marginTop: '4px' }}>
-            Evento:{' '}
+          <p style={{ fontSize: '8.8pt', color: '#333333', marginTop: '3px' }}>
             <strong style={{ textTransform: 'capitalize' }}>
               {formatearFechaLarga(evento?.fecha || '2027-03-06')}
             </strong>
@@ -215,10 +304,10 @@ function HojaListaPuerta({
           </p>
         </div>
 
-        <div style={{ textAlign: 'right', fontSize: '8.5pt', color: '#444444' }}>
+        <div style={{ textAlign: 'right', fontSize: '8pt', color: '#444444' }}>
           <div>Impreso: {fechaImpresion} hs</div>
           <div>
-            Orden: {modoOrden === 'alfabetico' ? 'Alfabético (A–Z)' : 'Agrupado por Casa / Mesa'}
+            Orden: {modoOrden === 'alfabetico' ? 'Alfabético (A–Z)' : 'Por Casa / Mesa'}
             {nombreFiltroMesa ? ` · ${nombreFiltroMesa}` : ''}
           </div>
         </div>
@@ -228,30 +317,32 @@ function HojaListaPuerta({
       <section
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
-          gap: '10px',
-          marginBottom: '16px',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: '8px',
+          marginBottom: '14px',
         }}
       >
         <div
           style={{
             border: '1px solid #94A3B8',
             borderRadius: '5px',
-            padding: '8px 12px',
+            padding: '7px 10px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '6px',
+            flexWrap: 'wrap',
           }}
         >
           <div>
-            <div style={{ fontSize: '8pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
+            <div style={{ fontSize: '7.5pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
               Total en lista
             </div>
-            <div style={{ fontSize: '8pt', color: '#64748B', marginTop: '1px' }}>
-              {resumen.totalFamilias} {resumen.totalFamilias === 1 ? 'familia / grupo' : 'familias / grupos'}
+            <div style={{ fontSize: '7.5pt', color: '#64748B', marginTop: '1px' }}>
+              {resumen.totalFamilias} {resumen.totalFamilias === 1 ? 'familia' : 'familias'}
             </div>
           </div>
-          <div style={{ fontSize: '14pt', fontWeight: 700, color: '#111111' }}>
+          <div style={{ fontSize: '12.5pt', fontWeight: 700, color: '#111111', whiteSpace: 'nowrap' }}>
             {resumen.totalPersonas} {resumen.totalPersonas === 1 ? 'persona' : 'personas'}
           </div>
         </div>
@@ -260,83 +351,79 @@ function HojaListaPuerta({
           style={{
             border: '1px solid #94A3B8',
             borderRadius: '5px',
-            padding: '8px 12px',
+            padding: '7px 10px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '6px',
+            flexWrap: 'wrap',
           }}
         >
           <div>
-            <div style={{ fontSize: '8pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
-              Confirmados (referencia)
+            <div style={{ fontSize: '7.5pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
+              Confirmados (ref.)
             </div>
-            <div style={{ fontSize: '8pt', color: '#64748B', marginTop: '1px' }}>
-              Conteo total registrado en sistema
+            <div style={{ fontSize: '7.5pt', color: '#64748B', marginTop: '1px' }}>
+              Registrados en sistema
             </div>
           </div>
-          <div style={{ fontSize: '14pt', fontWeight: 700, color: '#111111' }}>
+          <div style={{ fontSize: '12.5pt', fontWeight: 700, color: '#111111', whiteSpace: 'nowrap' }}>
             {resumen.totalConfirmadosReferencia}
           </div>
         </div>
       </section>
 
-      {/* Tabla principal */}
+      {/* Bloques por familia con casillero individual */}
       {sinResultados ? (
         <div
           style={{
             border: '1px solid #CBD5E1',
             borderRadius: '6px',
-            padding: '22px',
+            padding: '20px',
             textAlign: 'center',
             color: '#475569',
-            fontSize: '10pt',
+            fontSize: '9.5pt',
           }}
         >
           No hay familias registradas para el filtro seleccionado.
         </div>
       ) : modoOrden === 'alfabetico' ? (
-        <div
-          style={{
-            border: '1px solid #94A3B8',
-            borderRadius: '6px',
-            overflow: 'hidden',
-          }}
-        >
-          <TablaPortero filas={filasAlfabeticas} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {filasAlfabeticas.map((item) => (
+            <BloqueFamiliaPortero key={item.familia.id} item={item} />
+          ))}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {gruposPorMesa.map((grupo) => (
-            <section
-              key={grupo.mesaId || 'sin-mesa'}
-              className="print-avoid-break"
-              style={{
-                border: '1px solid #94A3B8',
-                borderRadius: '6px',
-                overflow: 'hidden',
-              }}
-            >
+            <section key={grupo.mesaId || 'sin-mesa'} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div
+                className="print-avoid-break"
                 style={{
                   backgroundColor: '#F1F5F9',
-                  borderBottom: '1px solid #94A3B8',
-                  padding: '7px 10px',
+                  border: '1px solid #94A3B8',
+                  borderRadius: '5px',
+                  padding: '6px 10px',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  fontSize: '10pt',
+                  fontSize: '9.5pt',
                   fontWeight: 700,
                   color: '#111111',
                 }}
               >
                 <span>{grupo.nombreMesa}</span>
-                <span style={{ fontSize: '8.8pt', fontWeight: 600, color: '#334155' }}>
+                <span style={{ fontSize: '8.4pt', fontWeight: 600, color: '#334155' }}>
                   {grupo.totalPersonas} {grupo.totalPersonas === 1 ? 'persona' : 'personas'} ·{' '}
                   {grupo.filas.length} {grupo.filas.length === 1 ? 'familia' : 'familias'}
                 </span>
               </div>
 
-              <TablaPortero filas={grupo.filas} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                {grupo.filas.map((item) => (
+                  <BloqueFamiliaPortero key={item.familia.id} item={item} />
+                ))}
+              </div>
             </section>
           ))}
         </div>
@@ -346,10 +433,10 @@ function HojaListaPuerta({
       <footer
         className="print-avoid-break"
         style={{
-          marginTop: '18px',
+          marginTop: '16px',
           paddingTop: '10px',
           borderTop: '1px solid #94A3B8',
-          fontSize: '8.8pt',
+          fontSize: '8.5pt',
           color: '#334155',
         }}
       >
@@ -377,7 +464,7 @@ export default function ListaPuertaPage({
     formatFechaHoraImpresion(new Date())
   );
 
-  // Filas base filtradas por Casa / Mesa (sin excluir por estado RSVP individual)
+  // Filas base filtradas por Casa / Mesa
   const filasBase = useMemo(() => {
     const ordenMesas = new Map();
     mesas.forEach((m, idx) => ordenMesas.set(m.id, idx));
@@ -400,7 +487,7 @@ export default function ListaPuertaPage({
           familia: fam,
           cantidad,
           mesaId: mesaObj?.id || null,
-          nombreMesa: mesaObj ? mesaObj.nombreCompleto || mesaObj.nombre : 'Sin asignar',
+          nombreMesa: mesaObj ? mesaObj.nombreCompleto || mesaObj.nombre : 'Sin mesa asignada',
           ordenMesa: mesaObj ? ordenMesas.get(mesaObj.id) ?? 999 : 9999,
         };
       });
@@ -543,7 +630,7 @@ export default function ListaPuertaPage({
             Lista de Puerta (Imprimible)
           </h2>
           <p style={{ fontSize: '0.76rem', color: hpTheme.colors.textMuted, marginTop: '2px' }}>
-            Formato A4 limpio para el portero · sincronizado con Supabase
+            Tilde individual por integrante · Formato A4 listo para imprimir
           </p>
         </div>
 
@@ -647,7 +734,7 @@ export default function ListaPuertaPage({
           </div>
 
           {/* Selector opcional por Casa / Mesa */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '210px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px', maxWidth: '280px' }}>
             <Shield size={15} color={hpTheme.colors.gold} style={{ flexShrink: 0 }} />
             <select
               aria-label="Filtrar por casa o mesa"
@@ -689,7 +776,7 @@ export default function ListaPuertaPage({
           style={{
             display: 'flex',
             flexWrap: 'wrap',
-            gap: '16px',
+            gap: '14px',
             fontSize: '0.78rem',
             color: hpTheme.colors.textSecondary,
             paddingTop: '4px',
@@ -716,27 +803,26 @@ export default function ListaPuertaPage({
         </div>
       </section>
 
-      {/* Vista previa A4 fiel en pantalla */}
+      {/* Vista previa A4 adaptable al ancho del celular sin recorte lateral */}
       <section
         style={{
           backgroundColor: '#FFFFFF',
           borderRadius: '12px',
-          padding: '20px 18px',
+          padding: '14px 12px',
           boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
-          overflowX: 'auto',
+          width: '100%',
+          boxSizing: 'border-box',
         }}
       >
-        <div style={{ minWidth: '520px' }}>
-          <HojaListaPuerta
-            evento={evento}
-            resumen={resumen}
-            modoOrden={modoOrden}
-            filasAlfabeticas={filasAlfabeticas}
-            gruposPorMesa={gruposPorMesa}
-            nombreFiltroMesa={nombreFiltroMesa}
-            fechaImpresion={fechaImpresion}
-          />
-        </div>
+        <HojaListaPuerta
+          evento={evento}
+          resumen={resumen}
+          modoOrden={modoOrden}
+          filasAlfabeticas={filasAlfabeticas}
+          gruposPorMesa={gruposPorMesa}
+          nombreFiltroMesa={nombreFiltroMesa}
+          fechaImpresion={fechaImpresion}
+        />
       </section>
 
       {/* Hoja real de impresión A4 (oculta en pantalla, única visible con @media print) */}

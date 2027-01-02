@@ -313,12 +313,13 @@ button {
 
 @page {
   size: A4 portrait;
-  margin: 14mm;
+  margin: 12mm;
 }
 
 @media print {
   html,
   body {
+    width: 100% !important;
     background: #ffffff !important;
     color: #111111 !important;
     margin: 0 !important;
@@ -333,6 +334,10 @@ button {
 
   .print-only-sheet {
     display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #111111 !important;
     font-family: 'Inter', Arial, sans-serif !important;
@@ -345,7 +350,7 @@ button {
   .print-only-sheet .print-avoid-break,
   .print-only-sheet tbody,
   .print-only-sheet tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }

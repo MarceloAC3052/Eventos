@@ -694,7 +694,7 @@ export default function InvitacionPublicaView() {
           </div>
         </section>
 
-        {/* 2. PAPEL DE FIESTA (centro-izquierda, libre de la lechuza) */}
+        {/* 2. PAPEL DE FIESTA (centro-izquierda, sin repetir hora ni salón) */}
         <section
           aria-label="Fiesta"
           style={{
@@ -708,14 +708,14 @@ export default function InvitacionPublicaView() {
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '0.65cqw',
+            gap: '0.75cqw',
             padding: '0 1cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '3.55cqw',
+              fontSize: '3.65cqw',
               fontWeight: 700,
               letterSpacing: '0.16em',
               color: '#7F1D1D',
@@ -728,14 +728,14 @@ export default function InvitacionPublicaView() {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '2.95cqw',
-              fontWeight: 700,
-              color: '#2B1A10',
-              lineHeight: 1.15,
-              maxWidth: '100%',
+              fontSize: '3.05cqw',
+              fontStyle: 'italic',
+              fontWeight: 600,
+              color: '#3B2314',
+              lineHeight: 1.1,
             }}
           >
-            {horaTexto} · {salonTexto}
+            Recepción y cena
           </p>
 
           <a
@@ -759,36 +759,36 @@ export default function InvitacionPublicaView() {
             }}
           >
             <MapPin style={{ width: '2.2cqw', height: '2.2cqw', flexShrink: 0 }} />
-            CÓMO LLEGAR
+            VER UBICACIÓN
           </a>
         </section>
 
-        {/* 3. TARJETA AMARILLA DE VESTIMENTA (entre íconos de vestimenta y paleta/moño) */}
+        {/* 3. TARJETA AMARILLA DE VESTIMENTA (entre íconos de vestimenta y el moño) */}
         <section
           aria-label="Vestimenta"
           style={{
             position: 'absolute',
-            top: '70.9%',
+            top: '71.0%',
             left: '29.8%',
             width: '40.4%',
-            height: '3.9%',
+            height: '5.4%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '0.35cqw',
-            padding: '0 1cqw',
+            gap: '0.6cqw',
+            padding: '0 1.2cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '2.55cqw',
+              fontSize: '2.75cqw',
               fontWeight: 700,
               letterSpacing: '0.06em',
               color: '#5C1414',
-              lineHeight: 1.05,
+              lineHeight: 1.08,
             }}
           >
             VESTIMENTA: FORMAL
@@ -797,42 +797,42 @@ export default function InvitacionPublicaView() {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '2.45cqw',
+              fontSize: '2.65cqw',
               fontWeight: 700,
               color: '#3B2314',
-              lineHeight: 1.08,
+              lineHeight: 1.12,
             }}
           >
             {dressCodeTexto}
           </p>
         </section>
 
-        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, entre el moño y la snitch) */}
+        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, aprovechando el papel completo hasta 96.5%) */}
         <section
           aria-label="Obsequio"
           style={{
             position: 'absolute',
-            top: '83.3%',
-            left: '29.2%',
-            width: '35.2%',
-            height: '5.8%',
+            top: '83.6%',
+            left: '30.5%',
+            width: '39.0%',
+            height: '12.6%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            gap: '0.4cqw',
-            padding: '0.3cqw 1cqw',
+            gap: '1.1cqw',
+            padding: '0.8cqw 1.2cqw',
           }}
         >
           <h2
             style={{
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '2.15cqw',
+              fontSize: '3.05cqw',
               fontWeight: 700,
-              letterSpacing: '0.12em',
+              letterSpacing: '0.14em',
               color: '#7F1D1D',
-              lineHeight: 1,
+              lineHeight: 1.05,
             }}
           >
             OBSEQUIO
@@ -841,12 +841,12 @@ export default function InvitacionPublicaView() {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '1.9cqw',
+              fontSize: '2.85cqw',
               fontWeight: 700,
               color: '#2B1A10',
-              lineHeight: 1.08,
+              lineHeight: 1.16,
               textWrap: 'balance',
-              maxWidth: '98%',
+              maxWidth: '96%',
             }}
           >
             Sobre con dinero en efectivo o también transferencia:
@@ -861,15 +861,15 @@ export default function InvitacionPublicaView() {
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '1cqw',
+              gap: '1.2cqw',
               backgroundColor: aliasCopiado
                 ? 'rgba(20, 83, 45, 0.14)'
-                : 'rgba(201, 162, 75, 0.18)',
+                : 'rgba(201, 162, 75, 0.2)',
               border: `1px solid ${
-                aliasCopiado ? 'rgba(20, 83, 45, 0.5)' : 'rgba(153, 122, 21, 0.5)'
+                aliasCopiado ? 'rgba(20, 83, 45, 0.5)' : 'rgba(153, 122, 21, 0.55)'
               }`,
               borderRadius: '999px',
-              padding: '0.45cqw 1.4cqw 0.45cqw 1.7cqw',
+              padding: '0.85cqw 2.2cqw 0.85cqw 2.5cqw',
               maxWidth: '98%',
               lineHeight: 1,
             }}
@@ -877,7 +877,7 @@ export default function InvitacionPublicaView() {
             <span
               style={{
                 fontFamily: hpTheme.fonts.body,
-                fontSize: '1.95cqw',
+                fontSize: '2.55cqw',
                 fontWeight: 700,
                 color: aliasCopiado ? '#14532D' : '#5C1414',
                 letterSpacing: '0.01em',
@@ -897,107 +897,105 @@ export default function InvitacionPublicaView() {
               }}
             >
               {aliasCopiado ? (
-                <Check style={{ width: '2cqw', height: '2cqw' }} />
+                <Check style={{ width: '2.5cqw', height: '2.5cqw' }} />
               ) : (
-                <Copy style={{ width: '1.9cqw', height: '1.9cqw' }} />
+                <Copy style={{ width: '2.35cqw', height: '2.35cqw' }} />
               )}
             </span>
           </button>
         </section>
+      </main>
 
-        {/* 5. BOTONES INTERACTIVOS REALES EN LA BASE */}
-        <section
-          aria-label="Acciones de la invitación"
+      {/* 5. BOTONES INTERACTIVOS REALES EN LA BASE (sin tapar el papel de Obsequio) */}
+      <section
+        aria-label="Acciones de la invitación"
+        style={{
+          width: '100%',
+          maxWidth: '430px',
+          margin: '0 auto',
+          padding: '14px 20px 26px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleAbrirRsvp}
+          className="hp-gold-metal-btn"
           style={{
-            position: 'absolute',
-            top: '90.2%',
-            bottom: '1.1%',
-            left: '6.5%',
-            right: '6.5%',
-            display: 'flex',
-            flexDirection: 'column',
+            width: '100%',
+            display: 'inline-flex',
+            alignItems: 'center',
             justifyContent: 'center',
-            gap: '1.6cqw',
+            gap: '8px',
+            borderRadius: '10px',
+            padding: '12px 16px',
+            fontFamily: hpTheme.fonts.heading,
+            fontSize: '0.88rem',
+            fontWeight: 700,
+            letterSpacing: '0.08em',
+            lineHeight: 1.15,
           }}
         >
-          <button
-            type="button"
-            onClick={handleAbrirRsvp}
-            className="hp-gold-metal-btn"
+          <Check size={17} strokeWidth={2.8} style={{ flexShrink: 0 }} />
+          CONFIRMAR ASISTENCIA
+        </button>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '9px',
+          }}
+        >
+          <a
+            href={EVENTO_PUBLICO.mapaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hp-gold-secondary-btn"
             style={{
-              width: '100%',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '1.6cqw',
-              borderRadius: '1.8cqw',
-              padding: '2.1cqw 3cqw',
+              gap: '6px',
+              borderRadius: '9px',
+              padding: '11px 10px',
               fontFamily: hpTheme.fonts.heading,
-              fontSize: '3.05cqw',
+              fontSize: '0.72rem',
               fontWeight: 700,
-              letterSpacing: '0.08em',
-              lineHeight: 1.1,
+              letterSpacing: '0.05em',
+              lineHeight: 1.15,
+              textDecoration: 'none',
             }}
           >
-            <Check style={{ width: '3.6cqw', height: '3.6cqw', strokeWidth: 2.8, flexShrink: 0 }} />
-            CONFIRMAR ASISTENCIA
-          </button>
+            <MapPin size={14} style={{ flexShrink: 0 }} />
+            VER UBICACIÓN
+          </a>
 
-          <div
+          <button
+            type="button"
+            onClick={handleAgendarCalendario}
+            className="hp-gold-secondary-btn"
             style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '2cqw',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              borderRadius: '9px',
+              padding: '11px 10px',
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              lineHeight: 1.15,
             }}
           >
-            <a
-              href={EVENTO_PUBLICO.mapaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hp-gold-secondary-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '1.1cqw',
-                borderRadius: '1.6cqw',
-                padding: '1.85cqw 1.4cqw',
-                fontFamily: hpTheme.fonts.heading,
-                fontSize: '2.3cqw',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                lineHeight: 1.1,
-                textDecoration: 'none',
-              }}
-            >
-              <MapPin style={{ width: '2.8cqw', height: '2.8cqw', flexShrink: 0 }} />
-              CÓMO LLEGAR
-            </a>
-
-            <button
-              type="button"
-              onClick={handleAgendarCalendario}
-              className="hp-gold-secondary-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '1.1cqw',
-                borderRadius: '1.6cqw',
-                padding: '1.85cqw 1.4cqw',
-                fontFamily: hpTheme.fonts.heading,
-                fontSize: '2.3cqw',
-                fontWeight: 700,
-                letterSpacing: '0.04em',
-                lineHeight: 1.1,
-              }}
-            >
-              <CalendarPlus style={{ width: '2.8cqw', height: '2.8cqw', flexShrink: 0 }} />
-              AGENDAR EN CALENDARIO
-            </button>
-          </div>
-        </section>
-      </main>
+            <CalendarPlus size={14} style={{ flexShrink: 0 }} />
+            AGENDAR EN CALENDARIO
+          </button>
+        </div>
+      </section>
 
       {/* Modal simple para confirmar asistencia por WhatsApp */}
       {rsvpAbierto && (

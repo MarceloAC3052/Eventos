@@ -22,7 +22,7 @@ const EVENTO_PUBLICO = {
   salon: 'Vallejo Eventos',
   dressCode: 'Elegante · Toque Mágico opcional',
   mapaUrl: 'https://maps.app.goo.gl/TWuWDnJDBv9sQksf9',
-  aliasObsequio: 'Fiore.Forever.09',
+  aliasObsequio: 'Fiore.Forever09',
   whatsappRsvp: import.meta.env.VITE_WHATSAPP_RSVP || '',
 };
 

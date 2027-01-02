@@ -6,8 +6,9 @@ import {
   RefreshCw,
   Users,
   CheckCircle2,
-  Clock,
   Shield,
+  ArrowDownAZ,
+  LayoutGrid,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import { formatearFechaLarga } from '../services/eventoService';
@@ -15,15 +16,9 @@ import { CASAS_META, CASAS_ORDEN } from '../services/mesasService';
 
 const MENU_LABELS = {
   normal: '',
-  infantil: 'Menú Infantil',
+  infantil: 'Infantil',
   vegetariano: 'Vegetariano',
   celiaco: 'Celíaco',
-};
-
-const ESTADO_INVITADO_LABEL = (invitado, estadoFamilia) => {
-  if (estadoFamilia === 'no_asiste') return 'No asiste';
-  if (invitado.confirmado) return 'Confirmado';
-  return 'Pendiente';
 };
 
 const normalizarClaveOrden = (texto = '') =>
@@ -43,15 +38,140 @@ const formatFechaHoraImpresion = (fechaDate) =>
     minute: '2-digit',
   }).format(fechaDate);
 
+const formatIntegrantesResumen = (familia) => {
+  const lista = familia.invitados || [];
+  if (lista.length === 0) return '';
+  if (lista.length === 1 && lista[0].nombre.trim().toLowerCase() === familia.nombre.trim().toLowerCase()) {
+    const menu = MENU_LABELS[lista[0].tipo_menu];
+    return menu ? `Menú ${menu}` : '';
+  }
+  return lista
+    .map((inv) => {
+      const menu = MENU_LABELS[inv.tipo_menu];
+      return menu ? `${inv.nombre} (${menu})` : inv.nombre;
+    })
+    .join(' · ');
+};
+
+function FilaFamiliaPortero({ item }) {
+  const detalleIntegrantes = formatIntegrantesResumen(item.familia);
+
+  return (
+    <tr
+      className="print-avoid-break"
+      style={{
+        borderBottom: '1px solid #CBD5E1',
+      }}
+    >
+      <td style={{ padding: '8px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
+        <span
+          aria-hidden="true"
+          style={{
+            display: 'inline-block',
+            width: '15px',
+            height: '15px',
+            border: '1.5px solid #111111',
+            borderRadius: '2px',
+            verticalAlign: 'middle',
+          }}
+        />
+      </td>
+      <td style={{ padding: '8px 8px', verticalAlign: 'middle' }}>
+        <div style={{ fontWeight: 700, color: '#111111', fontSize: '9.6pt' }}>
+          {item.familia.nombre}
+        </div>
+        {detalleIntegrantes && (
+          <div style={{ fontSize: '8pt', color: '#475569', marginTop: '2px', lineHeight: 1.3 }}>
+            {detalleIntegrantes}
+          </div>
+        )}
+      </td>
+      <td
+        style={{
+          padding: '8px 6px',
+          textAlign: 'center',
+          verticalAlign: 'middle',
+          fontWeight: 700,
+          fontSize: '10pt',
+          color: '#111111',
+        }}
+      >
+        {item.cantidad}
+      </td>
+      <td
+        style={{
+          padding: '8px 8px',
+          verticalAlign: 'middle',
+          fontWeight: 600,
+          color: '#1E293B',
+          fontSize: '9.2pt',
+        }}
+      >
+        {item.nombreMesa}
+      </td>
+    </tr>
+  );
+}
+
+function TablaPortero({ filas }) {
+  return (
+    <table
+      style={{
+        width: '100%',
+        borderCollapse: 'collapse',
+        fontSize: '9.3pt',
+        color: '#111111',
+      }}
+    >
+      <thead>
+        <tr
+          style={{
+            borderBottom: '1.5px solid #94A3B8',
+            backgroundColor: '#F8FAFC',
+            fontSize: '8.2pt',
+            color: '#334155',
+            textTransform: 'uppercase',
+          }}
+        >
+          <th style={{ width: '8%', padding: '7px 6px', textAlign: 'center' }}>☐</th>
+          <th style={{ width: '48%', padding: '7px 8px', textAlign: 'left' }}>
+            Familia / Invitado
+          </th>
+          <th style={{ width: '16%', padding: '7px 6px', textAlign: 'center' }}>
+            Cant. personas
+          </th>
+          <th style={{ width: '28%', padding: '7px 8px', textAlign: 'left' }}>
+            Casa / Mesa asignada
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {filas.map((item) => (
+          <FilaFamiliaPortero key={item.familia.id} item={item} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function HojaListaPuerta({
   evento,
   resumen,
+  modoOrden,
+  filasAlfabeticas,
   gruposPorMesa,
-  filtroRsvp,
   nombreFiltroMesa,
   fechaImpresion,
 }) {
   const quinceanera = evento?.nombre_quinceanera || 'Fiorella';
+  const horaMostrada = evento?.hora && evento.hora !== '21:00' ? evento.hora : '22:00';
+  const salonMostrado =
+    evento?.salon && evento.salon.trim().toLowerCase() !== 'el gran comedor'
+      ? evento.salon
+      : 'Vallejo Eventos';
+
+  const sinResultados =
+    modoOrden === 'alfabetico' ? filasAlfabeticas.length === 0 : gruposPorMesa.length === 0;
 
   return (
     <div
@@ -61,7 +181,7 @@ function HojaListaPuerta({
         fontFamily: "'Inter', Arial, sans-serif",
       }}
     >
-      {/* Encabezado simple de la hoja impresa */}
+      {/* Encabezado limpio para puerta */}
       <header
         style={{
           borderBottom: '2px solid #111111',
@@ -89,58 +209,79 @@ function HojaListaPuerta({
           <p style={{ fontSize: '9.2pt', color: '#333333', marginTop: '4px' }}>
             Evento:{' '}
             <strong style={{ textTransform: 'capitalize' }}>
-              {formatearFechaLarga(evento?.fecha)}
+              {formatearFechaLarga(evento?.fecha || '2027-03-06')}
             </strong>
-            {evento?.hora ? ` · ${evento.hora} hs` : ''}
-            {evento?.salon ? ` · ${evento.salon}` : ''}
+            {` · ${horaMostrada} hs · ${salonMostrado}`}
           </p>
         </div>
 
         <div style={{ textAlign: 'right', fontSize: '8.5pt', color: '#444444' }}>
           <div>Impreso: {fechaImpresion} hs</div>
           <div>
-            Vista: {filtroRsvp === 'confirmados' ? 'Solo confirmados' : 'Todos los invitados'}
+            Orden: {modoOrden === 'alfabetico' ? 'Alfabético (A–Z)' : 'Agrupado por Casa / Mesa'}
             {nombreFiltroMesa ? ` · ${nombreFiltroMesa}` : ''}
           </div>
         </div>
       </header>
 
-      {/* Resumen superior */}
+      {/* Resumen superior simplificado */}
       <section
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          gap: '8px',
+          gridTemplateColumns: 'repeat(2, 1fr)',
+          gap: '10px',
           marginBottom: '16px',
         }}
       >
-        {[
-          { label: 'Familias', valor: resumen.totalFamilias },
-          { label: 'Invitados', valor: resumen.totalInvitados },
-          { label: 'Confirmados', valor: resumen.confirmados },
-          { label: 'Pendientes', valor: resumen.pendientes },
-        ].map((box) => (
-          <div
-            key={box.label}
-            style={{
-              border: '1px solid #94A3B8',
-              borderRadius: '4px',
-              padding: '6px 8px',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: '7.8pt', color: '#475569', textTransform: 'uppercase' }}>
-              {box.label}
+        <div
+          style={{
+            border: '1px solid #94A3B8',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '8pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
+              Total en lista
             </div>
-            <div style={{ fontSize: '13pt', fontWeight: 700, color: '#111111', marginTop: '2px' }}>
-              {box.valor}
+            <div style={{ fontSize: '8pt', color: '#64748B', marginTop: '1px' }}>
+              {resumen.totalFamilias} {resumen.totalFamilias === 1 ? 'familia / grupo' : 'familias / grupos'}
             </div>
           </div>
-        ))}
+          <div style={{ fontSize: '14pt', fontWeight: 700, color: '#111111' }}>
+            {resumen.totalPersonas} {resumen.totalPersonas === 1 ? 'persona' : 'personas'}
+          </div>
+        </div>
+
+        <div
+          style={{
+            border: '1px solid #94A3B8',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '8pt', color: '#475569', textTransform: 'uppercase', fontWeight: 600 }}>
+              Confirmados (referencia)
+            </div>
+            <div style={{ fontSize: '8pt', color: '#64748B', marginTop: '1px' }}>
+              Conteo total registrado en sistema
+            </div>
+          </div>
+          <div style={{ fontSize: '14pt', fontWeight: 700, color: '#111111' }}>
+            {resumen.totalConfirmadosReferencia}
+          </div>
+        </div>
       </section>
 
-      {/* Grupos por Casa y Mesa */}
-      {gruposPorMesa.length === 0 ? (
+      {/* Tabla principal */}
+      {sinResultados ? (
         <div
           style={{
             border: '1px solid #CBD5E1',
@@ -151,7 +292,17 @@ function HojaListaPuerta({
             fontSize: '10pt',
           }}
         >
-          No hay invitados que coincidan con los filtros seleccionados.
+          No hay familias registradas para el filtro seleccionado.
+        </div>
+      ) : modoOrden === 'alfabetico' ? (
+        <div
+          style={{
+            border: '1px solid #94A3B8',
+            borderRadius: '6px',
+            overflow: 'hidden',
+          }}
+        >
+          <TablaPortero filas={filasAlfabeticas} />
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -165,7 +316,6 @@ function HojaListaPuerta({
                 overflow: 'hidden',
               }}
             >
-              {/* Título de la Casa / Mesa */}
               <div
                 style={{
                   backgroundColor: '#F1F5F9',
@@ -181,108 +331,18 @@ function HojaListaPuerta({
               >
                 <span>{grupo.nombreMesa}</span>
                 <span style={{ fontSize: '8.8pt', fontWeight: 600, color: '#334155' }}>
-                  {grupo.totalPersonas} {grupo.totalPersonas === 1 ? 'invitado' : 'invitados'} ·{' '}
-                  {grupo.familias.length} {grupo.familias.length === 1 ? 'familia' : 'familias'}
+                  {grupo.totalPersonas} {grupo.totalPersonas === 1 ? 'persona' : 'personas'} ·{' '}
+                  {grupo.filas.length} {grupo.filas.length === 1 ? 'familia' : 'familias'}
                 </span>
               </div>
 
-              <table
-                style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  fontSize: '9.3pt',
-                  color: '#111111',
-                }}
-              >
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: '1px solid #CBD5E1',
-                      backgroundColor: '#FAFAFA',
-                      fontSize: '8.2pt',
-                      color: '#334155',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    <th style={{ width: '6%', padding: '6px', textAlign: 'center' }}>✓</th>
-                    <th style={{ width: '28%', padding: '6px', textAlign: 'left' }}>Invitado</th>
-                    <th style={{ width: '23%', padding: '6px', textAlign: 'left' }}>Familia</th>
-                    <th style={{ width: '15%', padding: '6px', textAlign: 'center' }}>Estado</th>
-                    <th style={{ width: '28%', padding: '6px', textAlign: 'left' }}>Observaciones</th>
-                  </tr>
-                </thead>
-                {grupo.familias.map((fam) => (
-                  <tbody key={fam.id} className="print-avoid-break">
-                    {fam.invitadosVisibles.map((inv) => {
-                      const estadoTexto = ESTADO_INVITADO_LABEL(inv, fam.estado);
-                      const menuNota = MENU_LABELS[inv.tipo_menu] || '';
-                      const observacionesPartes = [menuNota, fam.notas].filter(Boolean);
-                      const observacionesTexto = observacionesPartes.join(' · ');
-
-                      return (
-                        <tr
-                          key={inv.id}
-                          style={{
-                            borderBottom: '1px solid #E2E8F0',
-                          }}
-                        >
-                          <td style={{ padding: '7px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                width: '14px',
-                                height: '14px',
-                                border: '1.5px solid #111111',
-                                borderRadius: '2px',
-                                verticalAlign: 'middle',
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: '7px 6px', fontWeight: 600, verticalAlign: 'middle' }}>
-                            {inv.nombre}
-                          </td>
-                          <td style={{ padding: '7px 6px', color: '#334155', verticalAlign: 'middle' }}>
-                            {fam.nombre}
-                          </td>
-                          <td style={{ padding: '7px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                padding: '2px 7px',
-                                borderRadius: '999px',
-                                border: '1px solid #94A3B8',
-                                fontSize: '7.8pt',
-                                fontWeight: estadoTexto === 'Confirmado' ? 700 : 500,
-                                color: '#111111',
-                                backgroundColor:
-                                  estadoTexto === 'Confirmado' ? '#F1F5F9' : '#FFFFFF',
-                              }}
-                            >
-                              {estadoTexto}
-                            </span>
-                          </td>
-                          <td
-                            style={{
-                              padding: '7px 6px',
-                              fontSize: '8.4pt',
-                              color: '#334155',
-                              verticalAlign: 'middle',
-                            }}
-                          >
-                            {observacionesTexto}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                ))}
-              </table>
+              <TablaPortero filas={grupo.filas} />
             </section>
           ))}
         </div>
       )}
 
-      {/* Pie simple para notas manuscritas en puerta */}
+      {/* Pie simple para anotaciones en puerta */}
       <footer
         className="print-avoid-break"
         style={{
@@ -310,104 +370,100 @@ export default function ListaPuertaPage({
   onDataChange,
   onVolver,
 }) {
-  const [filtroRsvp, setFiltroRsvp] = useState('todos'); // 'todos' | 'confirmados'
-  const [filtroMesaId, setFiltroMesaId] = useState('todas'); // 'todas' | 'sin_mesa' | <mesa.id>
+  const [modoOrden, setModoOrden] = useState('alfabetico'); // 'alfabetico' | 'mesa'
+  const [filtroMesaId, setFiltroMesaId] = useState('todas'); // 'todas' | 'sin_mesa' | 'casa:...' | <mesa.id>
   const [actualizando, setActualizando] = useState(false);
   const [fechaImpresion, setFechaImpresion] = useState(() =>
     formatFechaHoraImpresion(new Date())
   );
 
-  // Resumen global (o del filtro de casa/mesa actual)
-  const resumen = useMemo(() => {
-    const familiasBase = familias.filter((fam) => {
-      if (filtroMesaId === 'todas') return true;
-      if (filtroMesaId === 'sin_mesa') return !fam.mesa_id;
-      if (filtroMesaId.startsWith('casa:')) {
-        const casaKey = filtroMesaId.slice(5);
-        const mesaObj = mesas.find((m) => m.id === fam.mesa_id);
-        return mesaObj && (mesaObj.casa || mesaObj.color) === casaKey;
-      }
-      return fam.mesa_id === filtroMesaId;
-    });
-
-    const todosInv = familiasBase.flatMap((f) =>
-      (f.invitados || []).map((inv) => ({ ...inv, estadoFamilia: f.estado }))
-    );
-
-    const confirmados = todosInv.filter(
-      (i) => i.estadoFamilia !== 'no_asiste' && i.confirmado
-    ).length;
-    const pendientes = todosInv.filter(
-      (i) => i.estadoFamilia !== 'no_asiste' && !i.confirmado
-    ).length;
-
-    return {
-      totalFamilias: familiasBase.length,
-      totalInvitados: todosInv.length,
-      confirmados,
-      pendientes,
-    };
-  }, [familias, mesas, filtroMesaId]);
-
-  // Agrupación por Casa y Mesa específica con familias ordenadas alfabéticamente
-  const gruposPorMesa = useMemo(() => {
+  // Filas base filtradas por Casa / Mesa (sin excluir por estado RSVP individual)
+  const filasBase = useMemo(() => {
     const ordenMesas = new Map();
     mesas.forEach((m, idx) => ordenMesas.set(m.id, idx));
 
-    const mapaGrupos = new Map();
-
-    familias.forEach((fam) => {
-      const mesaObj = mesas.find((m) => m.id === fam.mesa_id) || null;
-      const claveMesa = mesaObj ? mesaObj.id : 'sin_mesa';
-
-      if (filtroMesaId !== 'todas') {
-        if (filtroMesaId === 'sin_mesa' && mesaObj) return;
+    return familias
+      .filter((fam) => {
+        if (filtroMesaId === 'todas') return true;
+        if (filtroMesaId === 'sin_mesa') return !fam.mesa_id;
         if (filtroMesaId.startsWith('casa:')) {
           const casaKey = filtroMesaId.slice(5);
-          if (!mesaObj || (mesaObj.casa || mesaObj.color) !== casaKey) return;
-        } else if (filtroMesaId !== 'sin_mesa' && claveMesa !== filtroMesaId) {
-          return;
+          const mesaObj = mesas.find((m) => m.id === fam.mesa_id);
+          return mesaObj && (mesaObj.casa || mesaObj.color) === casaKey;
         }
-      }
-
-      const invitadosVisibles = (fam.invitados || []).filter((inv) => {
-        if (filtroRsvp === 'confirmados') {
-          return fam.estado !== 'no_asiste' && Boolean(inv.confirmado);
-        }
-        return true;
-      });
-
-      if (invitadosVisibles.length === 0) return;
-
-      if (!mapaGrupos.has(claveMesa)) {
-        mapaGrupos.set(claveMesa, {
+        return fam.mesa_id === filtroMesaId;
+      })
+      .map((fam) => {
+        const mesaObj = mesas.find((m) => m.id === fam.mesa_id) || null;
+        const cantidad = (fam.invitados || []).length || Number(fam.cantidad || 1);
+        return {
+          familia: fam,
+          cantidad,
           mesaId: mesaObj?.id || null,
-          nombreMesa: mesaObj
-            ? mesaObj.nombreCompleto || mesaObj.nombre
-            : 'Sin mesa asignada',
-          orden: mesaObj ? ordenMesas.get(mesaObj.id) ?? 999 : 9999,
-          familias: [],
+          nombreMesa: mesaObj ? mesaObj.nombreCompleto || mesaObj.nombre : 'Sin asignar',
+          ordenMesa: mesaObj ? ordenMesas.get(mesaObj.id) ?? 999 : 9999,
+        };
+      });
+  }, [familias, mesas, filtroMesaId]);
+
+  const filasAlfabeticas = useMemo(
+    () =>
+      [...filasBase].sort((a, b) =>
+        normalizarClaveOrden(a.familia.nombre).localeCompare(
+          normalizarClaveOrden(b.familia.nombre),
+          'es'
+        )
+      ),
+    [filasBase]
+  );
+
+  const gruposPorMesa = useMemo(() => {
+    const mapaGrupos = new Map();
+
+    filasBase.forEach((item) => {
+      const clave = item.mesaId || 'sin_mesa';
+      if (!mapaGrupos.has(clave)) {
+        mapaGrupos.set(clave, {
+          mesaId: item.mesaId,
+          nombreMesa: item.mesaId ? item.nombreMesa : 'Sin mesa asignada',
+          orden: item.ordenMesa,
+          filas: [],
           totalPersonas: 0,
         });
       }
-
-      const grupo = mapaGrupos.get(claveMesa);
-      grupo.familias.push({
-        ...fam,
-        invitadosVisibles,
-      });
-      grupo.totalPersonas += invitadosVisibles.length;
+      const grupo = mapaGrupos.get(clave);
+      grupo.filas.push(item);
+      grupo.totalPersonas += item.cantidad;
     });
 
     return Array.from(mapaGrupos.values())
       .sort((a, b) => a.orden - b.orden || a.nombreMesa.localeCompare(b.nombreMesa, 'es'))
       .map((g) => ({
         ...g,
-        familias: [...g.familias].sort((a, b) =>
-          normalizarClaveOrden(a.nombre).localeCompare(normalizarClaveOrden(b.nombre), 'es')
+        filas: [...g.filas].sort((a, b) =>
+          normalizarClaveOrden(a.familia.nombre).localeCompare(
+            normalizarClaveOrden(b.familia.nombre),
+            'es'
+          )
         ),
       }));
-  }, [familias, mesas, filtroRsvp, filtroMesaId]);
+  }, [filasBase]);
+
+  // Resumen superior: total en lista + confirmados totales en el sistema como referencia
+  const resumen = useMemo(() => {
+    const totalFamilias = filasBase.length;
+    const totalPersonas = filasBase.reduce((acc, item) => acc + item.cantidad, 0);
+    const totalConfirmadosReferencia = familias.reduce((acc, fam) => {
+      if (fam.estado === 'no_asiste') return acc;
+      return acc + (fam.invitados || []).filter((inv) => inv.confirmado).length;
+    }, 0);
+
+    return {
+      totalFamilias,
+      totalPersonas,
+      totalConfirmadosReferencia,
+    };
+  }, [filasBase, familias]);
 
   const nombreFiltroMesa = useMemo(() => {
     if (filtroMesaId === 'todas') return '';
@@ -487,7 +543,7 @@ export default function ListaPuertaPage({
             Lista de Puerta (Imprimible)
           </h2>
           <p style={{ fontSize: '0.76rem', color: hpTheme.colors.textMuted, marginTop: '2px' }}>
-            Formato A4 en blanco y negro sincronizado en vivo con Supabase
+            Formato A4 limpio para el portero · sincronizado con Supabase
           </p>
         </div>
 
@@ -539,7 +595,7 @@ export default function ListaPuertaPage({
         </div>
       </div>
 
-      {/* Panel de filtros */}
+      {/* Panel de orden y filtro por Casa / Mesa */}
       <section
         style={{
           ...cardStyle,
@@ -557,19 +613,23 @@ export default function ListaPuertaPage({
             gap: '10px',
           }}
         >
-          {/* Píldoras: Todos vs Solo confirmados */}
+          {/* Píldoras de ordenamiento */}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {[
-              { id: 'todos', label: 'Todos los invitados' },
-              { id: 'confirmados', label: 'Solo confirmados' },
+              { id: 'alfabetico', label: 'Orden alfabético (A–Z)', icon: ArrowDownAZ },
+              { id: 'mesa', label: 'Agrupado por Casa / Mesa', icon: LayoutGrid },
             ].map((op) => {
-              const activo = filtroRsvp === op.id;
+              const activo = modoOrden === op.id;
+              const Icon = op.icon;
               return (
                 <button
                   key={op.id}
                   type="button"
-                  onClick={() => setFiltroRsvp(op.id)}
+                  onClick={() => setModoOrden(op.id)}
                   style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
                     padding: '7px 14px',
                     borderRadius: '999px',
                     border: `1px solid ${activo ? hpTheme.colors.gold : hpTheme.colors.borderGold}`,
@@ -579,6 +639,7 @@ export default function ListaPuertaPage({
                     fontWeight: activo ? 700 : 500,
                   }}
                 >
+                  <Icon size={14} />
                   {op.label}
                 </button>
               );
@@ -623,12 +684,12 @@ export default function ListaPuertaPage({
           </div>
         </div>
 
-        {/* Mini-indicadores de resumen en pantalla */}
+        {/* Resumen rápido en pantalla */}
         <div
           style={{
             display: 'flex',
             flexWrap: 'wrap',
-            gap: '14px',
+            gap: '16px',
             fontSize: '0.78rem',
             color: hpTheme.colors.textSecondary,
             paddingTop: '4px',
@@ -637,8 +698,9 @@ export default function ListaPuertaPage({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <Users size={14} color={hpTheme.colors.gold} />
-            <strong>{resumen.totalFamilias}</strong> familias · <strong>{resumen.totalInvitados}</strong>{' '}
-            invitados
+            Total en lista: <strong>{resumen.totalPersonas}</strong>{' '}
+            {resumen.totalPersonas === 1 ? 'persona' : 'personas'} ({resumen.totalFamilias}{' '}
+            {resumen.totalFamilias === 1 ? 'familia' : 'familias'})
           </span>
           <span
             style={{
@@ -649,18 +711,7 @@ export default function ListaPuertaPage({
             }}
           >
             <CheckCircle2 size={14} />
-            <strong>{resumen.confirmados}</strong> confirmados
-          </span>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              color: hpTheme.colors.hufflepuff.text,
-            }}
-          >
-            <Clock size={14} />
-            <strong>{resumen.pendientes}</strong> pendientes
+            Referencia confirmados: <strong>{resumen.totalConfirmadosReferencia}</strong>
           </span>
         </div>
       </section>
@@ -679,8 +730,9 @@ export default function ListaPuertaPage({
           <HojaListaPuerta
             evento={evento}
             resumen={resumen}
+            modoOrden={modoOrden}
+            filasAlfabeticas={filasAlfabeticas}
             gruposPorMesa={gruposPorMesa}
-            filtroRsvp={filtroRsvp}
             nombreFiltroMesa={nombreFiltroMesa}
             fechaImpresion={fechaImpresion}
           />
@@ -694,8 +746,9 @@ export default function ListaPuertaPage({
             <HojaListaPuerta
               evento={evento}
               resumen={resumen}
+              modoOrden={modoOrden}
+              filasAlfabeticas={filasAlfabeticas}
               gruposPorMesa={gruposPorMesa}
-              filtroRsvp={filtroRsvp}
               nombreFiltroMesa={nombreFiltroMesa}
               fechaImpresion={fechaImpresion}
             />

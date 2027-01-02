@@ -32,6 +32,7 @@ import {
   toggleEstadoCuota,
   eliminarCuota,
 } from '../services/pagosService';
+import { construirUrlWhatsApp, formatearFechaLarga } from '../services/eventoService';
 
 const RUBROS = {
   salon: { label: 'Salón', icon: Building2 },
@@ -160,10 +161,11 @@ export default function PagosPage({ proveedores = [], evento = null, onDataChang
     const numero = (prov.telefono_whatsapp || '').replace(/\D/g, '');
     if (!numero) return;
     const saludo = prov.contacto_nombre ? `¡Hola ${prov.contacto_nombre}!` : `¡Hola ${prov.nombre_proveedor}!`;
+    const fechaEvento = evento?.fecha ? formatearFechaLarga(evento.fecha) : 'a confirmar';
     const mensaje = `${saludo} Te escribo por los 15 años de ${
-      evento?.nombre_quinceanera || 'Sofía'
-    } (${evento?.fecha || 'a confirmar'}).`;
-    window.open(`https://wa.me/549${numero}?text=${encodeURIComponent(mensaje)}`, '_blank');
+      evento?.nombre_quinceanera || 'Fiorella'
+    } (${fechaEvento}).`;
+    window.open(construirUrlWhatsApp(numero, mensaje), '_blank');
   };
 
   const abrirModalCuota = (prov) => {

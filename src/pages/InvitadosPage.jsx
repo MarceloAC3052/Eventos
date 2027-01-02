@@ -41,6 +41,7 @@ import {
 } from '../services/mesasService';
 import {
   construirMensajeInvitacion,
+  construirUrlWhatsApp,
   getActiveEventoId,
 } from '../services/eventoService';
 
@@ -1213,12 +1214,8 @@ export default function InvitadosPage({
   };
 
   const handleWhatsApp = (familia) => {
-    const numero = (familia.telefono_whatsapp || '').replace(/\D/g, '');
     const mensaje = construirMensajeInvitacion(evento, familia);
-    const encoded = encodeURIComponent(mensaje);
-    const url = numero
-      ? `https://wa.me/549${numero}?text=${encoded}`
-      : `https://wa.me/?text=${encoded}`;
+    const url = construirUrlWhatsApp(familia.telefono_whatsapp, mensaje);
     window.open(url, '_blank');
   };
 

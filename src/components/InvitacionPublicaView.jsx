@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays,
   CalendarPlus,
   Check,
   CheckCircle2,
   Circle,
-  Clock,
-  Crown,
   Loader2,
   MapPin,
-  Shield,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
@@ -35,33 +30,28 @@ const PARTICULAS = [
 
 const CASA_ESTILOS_CARTA = {
   gryffindor: {
-    border: 'rgba(127, 29, 29, 0.45)',
-    bg: 'rgba(127, 29, 29, 0.08)',
-    accent: '#7F1D1D',
+    border: 'rgba(127, 29, 29, 0.5)',
+    bg: 'rgba(127, 29, 29, 0.09)',
     badgeText: '#6B1414',
   },
   slytherin: {
-    border: 'rgba(20, 83, 45, 0.45)',
-    bg: 'rgba(20, 83, 45, 0.08)',
-    accent: '#14532D',
+    border: 'rgba(20, 83, 45, 0.5)',
+    bg: 'rgba(20, 83, 45, 0.09)',
     badgeText: '#14532D',
   },
   ravenclaw: {
-    border: 'rgba(30, 58, 138, 0.45)',
-    bg: 'rgba(30, 58, 138, 0.08)',
-    accent: '#1E3A8A',
+    border: 'rgba(30, 58, 138, 0.5)',
+    bg: 'rgba(30, 58, 138, 0.09)',
     badgeText: '#1E3A8A',
   },
   hufflepuff: {
-    border: 'rgba(133, 77, 14, 0.48)',
-    bg: 'rgba(133, 77, 14, 0.09)',
-    accent: '#854D0E',
+    border: 'rgba(133, 77, 14, 0.52)',
+    bg: 'rgba(133, 77, 14, 0.1)',
     badgeText: '#78420A',
   },
   gold: {
-    border: 'rgba(153, 122, 21, 0.5)',
-    bg: 'rgba(153, 122, 21, 0.1)',
-    accent: '#8A6914',
+    border: 'rgba(153, 122, 21, 0.55)',
+    bg: 'rgba(153, 122, 21, 0.11)',
     badgeText: '#6E510F',
   },
 };
@@ -71,6 +61,12 @@ const MENU_LABELS = {
   infantil: 'Infantil',
   vegetariano: 'Vegetariano',
   celiaco: 'Celíaco',
+};
+
+const capitalizar = (texto = '') => {
+  const limpio = String(texto || '').trim();
+  if (!limpio) return '';
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
 };
 
 const detectarCasaKey = (mesa) => {
@@ -84,7 +80,7 @@ const detectarCasaKey = (mesa) => {
 };
 
 const generarArchivoICS = (evento, familiaNombre) => {
-  const fechaStr = (evento?.fecha || '').replace(/-/g, '');
+  const fechaStr = (evento?.fecha || '').replace(/-/g, '').slice(0, 8);
   if (fechaStr.length !== 8) return null;
 
   const [hhRaw = '21', mmRaw = '00'] = (evento?.hora || '21:00').split(':');
@@ -106,9 +102,9 @@ const generarArchivoICS = (evento, familiaNombre) => {
       '0'
     )}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
 
-  const quince = evento?.nombre_quinceanera || 'Fiorella';
+  const quince = capitalizar(evento?.nombre_quinceanera || 'Fiorella');
   const lugar = [evento?.salon, evento?.direccion].filter(Boolean).join(' - ') || 'Salón del evento';
-  const dress = evento?.dress_code || 'Elegante';
+  const dress = evento?.dress_code || 'Elegante · Toque Mágico opcional';
 
   return [
     'BEGIN:VCALENDAR',
@@ -133,7 +129,7 @@ export default function InvitacionPublicaView({ familiaId }) {
   const [datos, setDatos] = useState(null);
   const [faseSobre, setFaseSobre] = useState('cerrado'); // 'cerrado' | 'abriendo' | 'abierta'
 
-  // Modal / panel RSVP
+  // Modal RSVP
   const [rsvpAbierto, setRsvpAbierto] = useState(false);
   const [rsvpIntegrantes, setRsvpIntegrantes] = useState([]);
   const [guardandoRsvp, setGuardandoRsvp] = useState(false);
@@ -168,12 +164,26 @@ export default function InvitacionPublicaView({ familiaId }) {
   const evento = datos?.evento || null;
   const mesa = datos?.mesa || null;
 
-  const quinceanera = evento?.nombre_quinceanera || 'Fiorella';
-  const inicial = quinceanera.trim().charAt(0).toUpperCase() || 'F';
+  const quinceanera = capitalizar(evento?.nombre_quinceanera || 'Fiorella');
+  const inicial = quinceanera.charAt(0).toUpperCase() || 'F';
   const casaKey = detectarCasaKey(mesa);
   const casaEstilo = CASA_ESTILOS_CARTA[casaKey] || CASA_ESTILOS_CARTA.gold;
-  const esGranComedor =
-    casaKey === 'gold' || (mesa?.nombre || '').toLowerCase().includes('gran comedor');
+
+  const casaMesaTexto = useMemo(() => {
+    if (!mesa) return 'Casa asignada: A definir en recepción';
+    const casaLabel = (mesa.casaLabel || mesa.nombre || '').toUpperCase();
+    const etiquetaMesa = mesa.etiquetaMesa || 'Mesa 1';
+    return `Casa asignada: ${casaLabel} · ${etiquetaMesa}`;
+  }, [mesa]);
+
+  const fechaTexto = useMemo(() => {
+    const larga = formatearFechaLarga(evento?.fecha);
+    return capitalizar(larga);
+  }, [evento?.fecha]);
+
+  const horaTexto = evento?.hora ? `${evento.hora} hs` : '21:00 hs';
+  const salonTexto = evento?.salon || 'Salón a confirmar';
+  const dressCodeTexto = evento?.dress_code || 'Elegante · Toque Mágico opcional';
 
   const resumenConfirmacion = useMemo(() => {
     const lista = familia?.invitados || [];
@@ -193,7 +203,6 @@ export default function InvitacionPublicaView({ familiaId }) {
   const handleAbrirRsvp = () => {
     const base = (familia?.invitados || []).map((inv) => ({
       ...inv,
-      // Al abrir RSVP por primera vez cuando está pendiente, preseleccionamos asistencia para facilitar el 1-toque
       confirmado: familia?.estado === 'pendiente' ? true : Boolean(inv.confirmado),
     }));
     setRsvpIntegrantes(base);
@@ -261,12 +270,11 @@ export default function InvitacionPublicaView({ familiaId }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  // Fondo común azul noche + partículas sutiles
-  const wrapperStyle = {
+  const envelopeWrapperStyle = {
     minHeight: '100vh',
     position: 'relative',
     overflowX: 'hidden',
-    background: 'radial-gradient(ellipse at top, #1A2442 0%, #0F172A 55%, #090E1C 100%)',
+    background: 'radial-gradient(ellipse at top, #6B3624 0%, #4E2417 52%, #2F150D 100%)',
     color: hpTheme.colors.textPrimary,
     display: 'flex',
     flexDirection: 'column',
@@ -307,7 +315,7 @@ export default function InvitacionPublicaView({ familiaId }) {
 
   if (cargando) {
     return (
-      <div style={wrapperStyle}>
+      <div style={envelopeWrapperStyle}>
         {renderParticulas()}
         <div
           style={{
@@ -341,7 +349,7 @@ export default function InvitacionPublicaView({ familiaId }) {
 
   if (!familia || !evento) {
     return (
-      <div style={wrapperStyle}>
+      <div style={envelopeWrapperStyle}>
         {renderParticulas()}
         <div
           style={{
@@ -375,12 +383,11 @@ export default function InvitacionPublicaView({ familiaId }) {
     );
   }
 
-  return (
-    <div style={wrapperStyle}>
-      {renderParticulas()}
-
-      {/* ESTADO 1: SOBRE CERRADO / ABRIENDO */}
-      {faseSobre !== 'abierta' && (
+  // ESTADO 1: SOBRE CERRADO / ABRIENDO
+  if (faseSobre !== 'abierta') {
+    return (
+      <div style={envelopeWrapperStyle}>
+        {renderParticulas()}
         <div
           className="hp-envelope-stage"
           style={{
@@ -409,7 +416,7 @@ export default function InvitacionPublicaView({ familiaId }) {
             <p
               style={{
                 fontFamily: "'Cormorant Garamond', Georgia, serif",
-                fontSize: '1.35rem',
+                fontSize: '1.38rem',
                 fontStyle: 'italic',
                 color: hpTheme.colors.goldLight,
                 marginTop: '6px',
@@ -419,7 +426,6 @@ export default function InvitacionPublicaView({ familiaId }) {
             </p>
           </div>
 
-          {/* Sobre elegante con sello de lacre central */}
           <div
             className={`hp-envelope-card ${faseSobre === 'abriendo' ? 'is-opening' : ''}`}
             onClick={handleAbrirSobre}
@@ -434,7 +440,6 @@ export default function InvitacionPublicaView({ familiaId }) {
             }}
             style={{ cursor: 'pointer' }}
           >
-            {/* Carta crema que se desliza hacia arriba al abrir */}
             <div className="hp-envelope-paper-peek">
               <span
                 style={{
@@ -458,15 +463,12 @@ export default function InvitacionPublicaView({ familiaId }) {
               </span>
             </div>
 
-            {/* Bolsillo inferior del sobre */}
             <div className="hp-envelope-pocket" />
 
-            {/* Solapa triangular superior */}
             <div className="hp-envelope-flap">
               <div className="hp-envelope-flap-inner" />
             </div>
 
-            {/* Sello de lacre en relieve con la inicial */}
             <button
               type="button"
               className="hp-wax-seal-btn"
@@ -500,482 +502,463 @@ export default function InvitacionPublicaView({ familiaId }) {
           <p
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: '1.05rem',
+              fontSize: '1.08rem',
               letterSpacing: '0.06em',
-              color: hpTheme.colors.textSecondary,
-              opacity: faseSobre === 'abriendo' ? 0 : 0.9,
+              color: '#F3E5AB',
+              opacity: faseSobre === 'abriendo' ? 0 : 0.92,
               transition: 'opacity 0.35s ease',
             }}
           >
             Tocá el sello para abrir
           </p>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {/* ESTADO 2: CARTA DE PERGAMINO ABIERTA */}
-      {faseSobre === 'abierta' && (
-        <main
-          className="hp-letter-card"
+  // ESTADO 2: INVITACIÓN ABIERTA SOBRE /fondo-invitacion.jpeg (9:19.5, max-w 430px)
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#3A1B11',
+        backgroundImage: 'radial-gradient(ellipse at top, #5A2E1F 0%, #3A1B11 60%, #24100A 100%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        overflowX: 'hidden',
+      }}
+    >
+      {/* Aviso flotante de confirmación RSVP */}
+      {rsvpExito && (
+        <div
+          role="status"
           style={{
-            position: 'relative',
-            zIndex: 2,
-            width: '100%',
-            maxWidth: '540px',
+            position: 'fixed',
+            top: '12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 55,
+            width: 'calc(100% - 28px)',
+            maxWidth: '400px',
+            backgroundColor: 'rgba(20, 83, 45, 0.96)',
+            border: '1px solid #D4AF37',
+            color: '#F8FAFC',
+            borderRadius: '12px',
+            padding: '10px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            fontSize: '0.82rem',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
           }}
         >
-          <article
+          <span>{rsvpExito}</span>
+          <button
+            type="button"
+            onClick={() => setRsvpExito('')}
+            aria-label="Cerrar aviso"
+            style={{ background: 'none', border: 'none', color: '#F3E5AB', flexShrink: 0 }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Lienzo principal con /fondo-invitacion.jpeg y capas superpuestas */}
+      <main className="hp-invitation-canvas hp-letter-card">
+        {/* 1. PERGAMINO PRINCIPAL (debajo del sello de lacre) */}
+        <section
+          aria-label="Invitación principal"
+          style={{
+            position: 'absolute',
+            top: '26.2%',
+            left: '16%',
+            width: '68%',
+            height: '25.2%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '1.35cqw',
+            padding: '0 1.5cqw',
+          }}
+        >
+          <p
             style={{
-              background:
-                'radial-gradient(ellipse at top, #FCF5E5 0%, #F4E7CC 55%, #E8D5B0 100%)',
-              color: '#2B1E14',
-              borderRadius: '14px',
-              padding: '10px',
-              border: '1.5px solid #C5A044',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.6)',
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '3.05cqw',
+              fontWeight: 700,
+              letterSpacing: '0.22em',
+              color: '#7F1D1D',
+              textTransform: 'uppercase',
+              lineHeight: 1.1,
             }}
           >
-            {/* Marco interior dorado fino */}
-            <div
+            MIS 15 AÑOS
+          </p>
+
+          <h1
+            style={{
+              fontFamily: "'Great Vibes', 'Cormorant Garamond', Georgia, serif",
+              fontSize: '12.4cqw',
+              fontWeight: 400,
+              color: '#6E1414',
+              lineHeight: 0.94,
+              margin: '0.2cqw 0',
+              textShadow: '0 1px 0 rgba(255, 250, 235, 0.7)',
+            }}
+          >
+            {quinceanera}
+          </h1>
+
+          <p
+            style={{
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '2.55cqw',
+              fontWeight: 700,
+              letterSpacing: '0.07em',
+              color: '#4B2A18',
+              lineHeight: 1.15,
+              maxWidth: '94%',
+            }}
+          >
+            Para: {familia.nombre}
+          </p>
+
+          <p
+            style={{
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              fontSize: '3.45cqw',
+              fontStyle: 'italic',
+              fontWeight: 600,
+              color: '#3B2314',
+              lineHeight: 1.22,
+              maxWidth: '92%',
+            }}
+          >
+            Con gran alegría te invitamos a compartir una noche mágica.
+          </p>
+
+          {/* Etiqueta Casa y Mesa desde Supabase */}
+          <div
+            style={{
+              backgroundColor: casaEstilo.bg,
+              border: `1px solid ${casaEstilo.border}`,
+              borderRadius: '1.6cqw',
+              padding: '1cqw 2.4cqw',
+              maxWidth: '96%',
+            }}
+          >
+            <p
               style={{
-                border: '1px solid rgba(153, 122, 21, 0.55)',
-                borderRadius: '9px',
-                padding: '30px 22px 26px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                textAlign: 'center',
-                gap: '16px',
+                fontFamily: hpTheme.fonts.heading,
+                fontSize: '2.45cqw',
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                color: casaEstilo.badgeText,
+                lineHeight: 1.2,
               }}
             >
-              {/* Emblema discreto superior con inicial */}
-              <div
-                style={{
-                  width: '48px',
-                  height: '48px',
-                  borderRadius: '999px',
-                  background:
-                    'radial-gradient(circle at 32% 28%, #9E2424 0%, #7F1D1D 58%, #4F0F0F 100%)',
-                  border: '1.5px solid #B8860B',
-                  boxShadow: '0 4px 12px rgba(91, 18, 18, 0.35)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: hpTheme.fonts.heading,
-                    fontSize: '1.35rem',
-                    fontWeight: 700,
-                    color: '#F3E5AB',
-                  }}
-                >
-                  {inicial}
-                </span>
-              </div>
+              {casaMesaTexto}
+            </p>
+          </div>
 
-              {/* Encabezado sutil + Nombre destacado */}
-              <div>
-                <p
-                  style={{
-                    fontFamily: hpTheme.fonts.heading,
-                    fontSize: '0.76rem',
-                    letterSpacing: '0.28em',
-                    color: '#7A5922',
-                    fontWeight: 600,
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  MIS 15 AÑOS
-                </p>
+          {/* Fecha, hora y salón desde Supabase */}
+          <div
+            style={{
+              borderTop: '1px solid rgba(153, 122, 21, 0.35)',
+              paddingTop: '1.1cqw',
+              width: '90%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.35cqw',
+            }}
+          >
+            <p
+              style={{
+                fontFamily: "'Cormorant Garamond', Georgia, serif",
+                fontSize: '3.4cqw',
+                fontWeight: 700,
+                color: '#2B1A10',
+                lineHeight: 1.15,
+              }}
+            >
+              {fechaTexto}
+            </p>
+            <p
+              style={{
+                fontFamily: "'Cormorant Garamond', Georgia, serif",
+                fontSize: '3.05cqw',
+                fontWeight: 600,
+                color: '#4A2C1A',
+                lineHeight: 1.15,
+              }}
+            >
+              {horaTexto} · {salonTexto}
+            </p>
+          </div>
+        </section>
 
-                <h1
-                  style={{
-                    fontFamily: "'Great Vibes', 'Cormorant Garamond', Georgia, serif",
-                    fontSize: '3.6rem',
-                    fontWeight: 400,
-                    color: '#4A1818',
-                    lineHeight: 1.08,
-                    marginTop: '6px',
-                  }}
-                >
-                  {quinceanera}
-                </h1>
-              </div>
+        {/* 2. PAPEL DE FIESTA (centro-izquierda, libre de la lechuza) */}
+        <section
+          aria-label="Fiesta"
+          style={{
+            position: 'absolute',
+            top: '57.3%',
+            left: '17.2%',
+            width: '45.2%',
+            height: '7.8%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '0.65cqw',
+            padding: '0 1cqw',
+          }}
+        >
+          <h2
+            style={{
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '3.55cqw',
+              fontWeight: 700,
+              letterSpacing: '0.16em',
+              color: '#7F1D1D',
+              lineHeight: 1.05,
+            }}
+          >
+            FIESTA
+          </h2>
 
-              {/* Ornamento dorado */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  width: '150px',
-                }}
-              >
-                <span
-                  style={{
-                    flex: 1,
-                    height: '1px',
-                    background: 'linear-gradient(90deg, transparent, #997A15)',
-                  }}
-                />
-                <Sparkles size={13} color="#997A15" />
-                <span
-                  style={{
-                    flex: 1,
-                    height: '1px',
-                    background: 'linear-gradient(90deg, #997A15, transparent)',
-                  }}
-                />
-              </div>
+          <p
+            style={{
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              fontSize: '2.95cqw',
+              fontWeight: 700,
+              color: '#2B1A10',
+              lineHeight: 1.15,
+              maxWidth: '100%',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {horaTexto} · {salonTexto}
+          </p>
 
-              {/* Saludo y frase formal */}
-              <div style={{ maxWidth: '410px' }}>
-                <p
-                  style={{
-                    fontFamily: hpTheme.fonts.heading,
-                    fontSize: '0.96rem',
-                    color: '#3B2314',
-                    letterSpacing: '0.06em',
-                    marginBottom: '8px',
-                  }}
-                >
-                  PARA: {familia.nombre}
-                </p>
-                <p
-                  style={{
-                    fontFamily: "'Cormorant Garamond', Georgia, serif",
-                    fontSize: '1.22rem',
-                    fontStyle: 'italic',
-                    color: '#3B2718',
-                    lineHeight: 1.5,
-                  }}
-                >
-                  &ldquo;Con gran alegría te invitamos a compartir una noche mágica.&rdquo;
-                </p>
-              </div>
+          <button
+            type="button"
+            onClick={handleVerUbicacion}
+            className="hp-gold-secondary-btn"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.9cqw',
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '2.05cqw',
+              fontWeight: 700,
+              letterSpacing: '0.07em',
+              padding: '0.75cqw 2.4cqw',
+              borderRadius: '1.2cqw',
+              lineHeight: 1.1,
+            }}
+          >
+            <MapPin style={{ width: '2.2cqw', height: '2.2cqw', flexShrink: 0 }} />
+            VER UBICACIÓN
+          </button>
+        </section>
 
-              {/* Bloque destacado de Casa y Mesa asignada desde Supabase */}
-              <div
-                style={{
-                  width: '100%',
-                  backgroundColor: casaEstilo.bg,
-                  border: `1px solid ${casaEstilo.border}`,
-                  borderRadius: '10px',
-                  padding: '14px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    color: casaEstilo.accent,
-                  }}
-                >
-                  {esGranComedor ? <Crown size={16} /> : <Shield size={16} />}
-                  <span
-                    style={{
-                      fontFamily: hpTheme.fonts.heading,
-                      fontSize: '0.92rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.05em',
-                      color: casaEstilo.badgeText,
-                    }}
-                  >
-                    {mesa
-                      ? `${(mesa.casaLabel || mesa.nombre).toUpperCase()} · ${mesa.etiquetaMesa || 'Mesa 1'}`
-                      : 'Casa y mesa a definir en recepción'}
-                  </span>
-                </div>
+        {/* 3. TARJETA AMARILLA DE VESTIMENTA (entre íconos de vestimenta y paleta/moño) */}
+        <section
+          aria-label="Vestimenta"
+          style={{
+            position: 'absolute',
+            top: '70.9%',
+            left: '29.8%',
+            width: '40.4%',
+            height: '3.9%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '0.35cqw',
+            padding: '0 1cqw',
+          }}
+        >
+          <h2
+            style={{
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '2.55cqw',
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              color: '#5C1414',
+              lineHeight: 1.05,
+            }}
+          >
+            VESTIMENTA: FORMAL
+          </h2>
 
-                {familia.invitados?.length > 0 && (
-                  <p
-                    style={{
-                      fontFamily: "'Cormorant Garamond', Georgia, serif",
-                      fontSize: '0.98rem',
-                      color: '#4E3622',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    {familia.invitados.map((inv) => inv.nombre).join(' · ')}
-                  </p>
-                )}
-              </div>
+          <p
+            style={{
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              fontSize: '2.45cqw',
+              fontWeight: 700,
+              color: '#3B2314',
+              lineHeight: 1.08,
+            }}
+          >
+            {dressCodeTexto}
+          </p>
+        </section>
 
-              {/* Datos del evento bien ordenados */}
-              <div
-                style={{
-                  width: '100%',
-                  borderTop: '1px solid rgba(153, 122, 21, 0.35)',
-                  borderBottom: '1px solid rgba(153, 122, 21, 0.35)',
-                  padding: '16px 6px',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-                  gap: '14px',
-                  textAlign: 'left',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px' }}>
-                  <CalendarDays
-                    size={16}
-                    color="#7F1D1D"
-                    style={{ marginTop: '2px', flexShrink: 0 }}
-                  />
-                  <div>
-                    <p
-                      style={{
-                        fontFamily: hpTheme.fonts.heading,
-                        fontSize: '0.67rem',
-                        letterSpacing: '0.14em',
-                        color: '#7A5922',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Fecha
-                    </p>
-                    <p
-                      style={{
-                        fontFamily: "'Cormorant Garamond', Georgia, serif",
-                        fontSize: '1.05rem',
-                        fontWeight: 600,
-                        color: '#2B1E14',
-                        textTransform: 'capitalize',
-                      }}
-                    >
-                      {formatearFechaLarga(evento.fecha)}
-                    </p>
-                  </div>
-                </div>
+        {/* 4. PAPEL DE OBSEQUIO (abajo-centro, entre el moño y la snitch) */}
+        <section
+          aria-label="Obsequio"
+          style={{
+            position: 'absolute',
+            top: '83.7%',
+            left: '30.5%',
+            width: '32.8%',
+            height: '5.3%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '0.45cqw',
+            padding: '0 0.8cqw',
+          }}
+        >
+          <h2
+            style={{
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '3.15cqw',
+              fontWeight: 700,
+              letterSpacing: '0.13em',
+              color: '#7F1D1D',
+              lineHeight: 1.05,
+            }}
+          >
+            OBSEQUIO
+          </h2>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px' }}>
-                  <Clock size={16} color="#7F1D1D" style={{ marginTop: '2px', flexShrink: 0 }} />
-                  <div>
-                    <p
-                      style={{
-                        fontFamily: hpTheme.fonts.heading,
-                        fontSize: '0.67rem',
-                        letterSpacing: '0.14em',
-                        color: '#7A5922',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Hora
-                    </p>
-                    <p
-                      style={{
-                        fontFamily: "'Cormorant Garamond', Georgia, serif",
-                        fontSize: '1.05rem',
-                        fontWeight: 600,
-                        color: '#2B1E14',
-                      }}
-                    >
-                      {evento.hora || '21:00'} hs
-                    </p>
-                  </div>
-                </div>
+          <p
+            style={{
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              fontSize: '3.35cqw',
+              fontStyle: 'italic',
+              fontWeight: 700,
+              color: '#2B1A10',
+              lineHeight: 1.1,
+            }}
+          >
+            Lluvia de Sobres
+          </p>
+        </section>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px' }}>
-                  <MapPin size={16} color="#7F1D1D" style={{ marginTop: '2px', flexShrink: 0 }} />
-                  <div>
-                    <p
-                      style={{
-                        fontFamily: hpTheme.fonts.heading,
-                        fontSize: '0.67rem',
-                        letterSpacing: '0.14em',
-                        color: '#7A5922',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Lugar
-                    </p>
-                    <p
-                      style={{
-                        fontFamily: "'Cormorant Garamond', Georgia, serif",
-                        fontSize: '1.05rem',
-                        fontWeight: 600,
-                        color: '#2B1E14',
-                      }}
-                    >
-                      {evento.salon || 'A confirmar'}
-                    </p>
-                  </div>
-                </div>
+        {/* 5. BOTONES INTERACTIVOS REALES EN LA BASE */}
+        <section
+          aria-label="Acciones de la invitación"
+          style={{
+            position: 'absolute',
+            top: '90.2%',
+            bottom: '1.1%',
+            left: '6.5%',
+            right: '6.5%',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: '1.6cqw',
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleAbrirRsvp}
+            className="hp-gold-metal-btn"
+            style={{
+              width: '100%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '1.6cqw',
+              borderRadius: '1.8cqw',
+              padding: '2.1cqw 3cqw',
+              fontFamily: hpTheme.fonts.heading,
+              fontSize: '3.05cqw',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              lineHeight: 1.1,
+            }}
+          >
+            <Check style={{ width: '3.6cqw', height: '3.6cqw', strokeWidth: 2.8, flexShrink: 0 }} />
+            {familia.estado === 'confirmado'
+              ? `ASISTENCIA CONFIRMADA (${resumenConfirmacion.confirmados}/${resumenConfirmacion.total})`
+              : familia.estado === 'no_asiste'
+                ? 'ACTUALIZAR ASISTENCIA'
+                : 'CONFIRMAR ASISTENCIA'}
+          </button>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px' }}>
-                  <Sparkles
-                    size={16}
-                    color="#7F1D1D"
-                    style={{ marginTop: '2px', flexShrink: 0 }}
-                  />
-                  <div>
-                    <p
-                      style={{
-                        fontFamily: hpTheme.fonts.heading,
-                        fontSize: '0.67rem',
-                        letterSpacing: '0.14em',
-                        color: '#7A5922',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Código de vestimenta
-                    </p>
-                    <p
-                      style={{
-                        fontFamily: "'Cormorant Garamond', Georgia, serif",
-                        fontSize: '1.05rem',
-                        fontWeight: 600,
-                        color: '#2B1E14',
-                      }}
-                    >
-                      {evento.dress_code || 'Elegante'}
-                    </p>
-                  </div>
-                </div>
-              </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '2cqw',
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleVerUbicacion}
+              className="hp-gold-secondary-btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '1.1cqw',
+                borderRadius: '1.6cqw',
+                padding: '1.85cqw 1.4cqw',
+                fontFamily: hpTheme.fonts.heading,
+                fontSize: '2.3cqw',
+                fontWeight: 700,
+                letterSpacing: '0.05em',
+                lineHeight: 1.1,
+              }}
+            >
+              <MapPin style={{ width: '2.8cqw', height: '2.8cqw', flexShrink: 0 }} />
+              VER UBICACIÓN
+            </button>
 
-              {/* Estado actual de RSVP si ya respondió */}
-              {(rsvpExito || familia.estado === 'confirmado' || familia.estado === 'no_asiste') && (
-                <div
-                  style={{
-                    width: '100%',
-                    borderRadius: '9px',
-                    padding: '9px 12px',
-                    fontSize: '0.82rem',
-                    backgroundColor:
-                      familia.estado === 'no_asiste'
-                        ? 'rgba(127, 29, 29, 0.09)'
-                        : 'rgba(20, 83, 45, 0.1)',
-                    border:
-                      familia.estado === 'no_asiste'
-                        ? '1px solid rgba(127, 29, 29, 0.35)'
-                        : '1px solid rgba(20, 83, 45, 0.35)',
-                    color: familia.estado === 'no_asiste' ? '#7F1D1D' : '#14532D',
-                    fontWeight: 600,
-                  }}
-                >
-                  {rsvpExito ||
-                    (familia.estado === 'confirmado'
-                      ? `Asistencia confirmada (${resumenConfirmacion.confirmados} de ${resumenConfirmacion.total} ${
-                          resumenConfirmacion.total === 1 ? 'lugar' : 'lugares'
-                        })`
-                      : 'Indicaste que no podrás asistir')}
-                </div>
-              )}
-
-              {/* Botones finos en dorado */}
-              <div
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '9px',
-                  marginTop: '2px',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={handleAbrirRsvp}
-                  style={{
-                    width: '100%',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    background: 'linear-gradient(135deg, #B8860B 0%, #D4AF37 55%, #B8860B 100%)',
-                    color: '#1E150C',
-                    border: '1px solid #997A15',
-                    borderRadius: '10px',
-                    padding: '12px 16px',
-                    fontFamily: hpTheme.fonts.heading,
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.07em',
-                    boxShadow: '0 4px 14px rgba(153, 122, 21, 0.28)',
-                  }}
-                >
-                  <Check size={16} />
-                  {familia.estado === 'confirmado'
-                    ? 'Actualizar asistencia'
-                    : 'Confirmar asistencia'}
-                </button>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                    gap: '8px',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={handleVerUbicacion}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '7px',
-                      backgroundColor: 'rgba(255, 250, 240, 0.55)',
-                      color: '#5B4016',
-                      border: '1px solid rgba(153, 122, 21, 0.65)',
-                      borderRadius: '10px',
-                      padding: '10px 12px',
-                      fontFamily: hpTheme.fonts.heading,
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.05em',
-                    }}
-                  >
-                    <MapPin size={14} />
-                    Ver ubicación
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleAgendarCalendario}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '7px',
-                      backgroundColor: 'rgba(255, 250, 240, 0.55)',
-                      color: '#5B4016',
-                      border: '1px solid rgba(153, 122, 21, 0.65)',
-                      borderRadius: '10px',
-                      padding: '10px 12px',
-                      fontFamily: hpTheme.fonts.heading,
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.05em',
-                    }}
-                  >
-                    <CalendarPlus size={14} />
-                    Agendar en calendario
-                  </button>
-                </div>
-              </div>
-
-              {/* Pie discreto */}
-              <p
-                style={{
-                  fontFamily: "'Cormorant Garamond', Georgia, serif",
-                  fontSize: '0.9rem',
-                  fontStyle: 'italic',
-                  color: '#7A5922',
-                  marginTop: '4px',
-                }}
-              >
-                Pase personal e intransferible · Válido para {resumenConfirmacion.total}{' '}
-                {resumenConfirmacion.total === 1 ? 'persona' : 'personas'}
-              </p>
-            </div>
-          </article>
-        </main>
-      )}
+            <button
+              type="button"
+              onClick={handleAgendarCalendario}
+              className="hp-gold-secondary-btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '1.1cqw',
+                borderRadius: '1.6cqw',
+                padding: '1.85cqw 1.4cqw',
+                fontFamily: hpTheme.fonts.heading,
+                fontSize: '2.3cqw',
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                lineHeight: 1.1,
+              }}
+            >
+              <CalendarPlus style={{ width: '2.8cqw', height: '2.8cqw', flexShrink: 0 }} />
+              AGENDAR EN CALENDARIO
+            </button>
+          </div>
+        </section>
+      </main>
 
       {/* Modal RSVP para confirmar asistencia por integrante en Supabase */}
       {rsvpAbierto && (

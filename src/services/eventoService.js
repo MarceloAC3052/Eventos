@@ -21,7 +21,14 @@ export {
   saveSesionEvento,
 };
 
-export const MENSAJE_BASE_DEFAULT = `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
+export const MENSAJE_BASE_DEFAULT = `✨ ¡Hola {familia}! ✨
+
+Con gran alegría los invitamos a compartir una noche mágica en los 15 años de {quinceanera}.
+
+💌 Abrí tu invitación personalizada y confirmá tu asistencia en este enlace privado:
+{link}`;
+
+const MENSAJE_BASE_ANTERIOR = `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
 
 Querida {familia}:
 Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
@@ -34,10 +41,40 @@ Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
 💌 Abrí tu carta personalizada y confirmá tu asistencia en este enlace privado:
 {link}`;
 
+const capitalizarNombre = (texto = '') => {
+  const limpio = String(texto || '').trim();
+  if (!limpio) return 'Fiorella';
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+};
+
+export const normalizarFechaISO = (valor) => {
+  if (!valor) return '';
+  const str = String(valor).trim();
+  const matchISO = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (matchISO) return `${matchISO[1]}-${matchISO[2]}-${matchISO[3]}`;
+  const matchLatam = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (matchLatam) {
+    return `${matchLatam[3]}-${matchLatam[2].padStart(2, '0')}-${matchLatam[1].padStart(2, '0')}`;
+  }
+  return str;
+};
+
 export const construirLinkInvitacion = (familiaId) => {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   if (!familiaId) return origin;
   return `${origin}/invitacion/${familiaId}`;
+};
+
+export const construirUrlWhatsApp = (telefono = '', mensaje = '') => {
+  let numero = String(telefono || '').replace(/\D/g, '');
+  if (numero) {
+    if (numero.startsWith('0')) numero = numero.slice(1);
+    if (!numero.startsWith('54')) {
+      numero = `549${numero}`;
+    }
+  }
+  const encoded = encodeURIComponent(mensaje);
+  return numero ? `https://wa.me/${numero}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 };
 
 const normalizarEvento = (row) => {
@@ -46,6 +83,7 @@ const normalizarEvento = (row) => {
   const presupuestoNum = Number(row.presupuesto || 0);
   return {
     ...row,
+    fecha: normalizarFechaISO(row.fecha) || null,
     presupuesto: presupuestoNum,
     presupuesto_total: presupuestoNum,
     direccion: extras.direccion || '',
@@ -94,7 +132,7 @@ export const crearEventoEnSupabase = async ({
     .insert({
       codigo: codigoFinal,
       nombre_quinceanera: nombre_quinceanera.trim(),
-      fecha: fecha || null,
+      fecha: normalizarFechaISO(fecha) || null,
       hora: hora || '21:00',
       salon: salon || 'El Gran Comedor',
       presupuesto: Math.max(0, Number(presupuesto_total) || 0),
@@ -182,7 +220,7 @@ export const saveEvento = async (cambios, eventoId = getActiveEventoId()) => {
     payload.nombre_quinceanera = cambios.nombre_quinceanera.trim();
   }
   if (cambios.fecha !== undefined) {
-    payload.fecha = cambios.fecha || null;
+    payload.fecha = normalizarFechaISO(cambios.fecha) || null;
   }
   if (cambios.hora !== undefined) {
     payload.hora = cambios.hora;
@@ -244,8 +282,11 @@ export const reiniciarConfiguracion = () => {
 export const getMensajeBase = (evento = null) => {
   const eventoId = evento?.id || getActiveEventoId();
   const extras = getEventoExtras(eventoId);
-  const texto = evento?.mensaje_invitacion || extras.mensaje_invitacion;
-  return texto?.trim() ? texto : MENSAJE_BASE_DEFAULT;
+  const texto = (evento?.mensaje_invitacion || extras.mensaje_invitacion || '').trim();
+  if (!texto || texto === MENSAJE_BASE_ANTERIOR.trim()) {
+    return MENSAJE_BASE_DEFAULT;
+  }
+  return texto;
 };
 
 export const guardarMensajeBase = async (mensaje, eventoId = getActiveEventoId()) => {
@@ -259,11 +300,12 @@ export const guardarMensajeBase = async (mensaje, eventoId = getActiveEventoId()
 };
 
 export const formatearFechaLarga = (fechaISO) => {
-  if (!fechaISO) return 'A confirmar';
-  const partes = String(fechaISO).split('-');
-  if (partes.length !== 3) return fechaISO;
+  const limpia = normalizarFechaISO(fechaISO);
+  if (!limpia) return 'A confirmar';
+  const partes = limpia.split('-');
+  if (partes.length !== 3) return limpia;
   const fecha = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]));
-  if (Number.isNaN(fecha.getTime())) return fechaISO;
+  if (Number.isNaN(fecha.getTime())) return limpia;
   return new Intl.DateTimeFormat('es-AR', {
     weekday: 'long',
     day: 'numeric',
@@ -279,12 +321,13 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
       : getMensajeBase(evento);
 
   const nombreFamilia = familia?.nombre || 'Familia / Invitado';
+  const nombreQuinceanera = capitalizarNombre(evento?.nombre_quinceanera || 'Fiorella');
   const fechaFormateada = formatearFechaLarga(evento?.fecha);
   const linkPrivado = familia?.id ? construirLinkInvitacion(familia.id) : '';
 
   let resultado = plantilla
     .replaceAll('{familia}', nombreFamilia)
-    .replaceAll('{quinceanera}', evento?.nombre_quinceanera || 'Fiorella')
+    .replaceAll('{quinceanera}', nombreQuinceanera)
     .replaceAll('{fecha}', fechaFormateada)
     .replaceAll('{hora}', evento?.hora || '21:00')
     .replaceAll('{salon}', evento?.salon || 'El Gran Comedor')

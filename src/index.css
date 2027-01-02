@@ -243,6 +243,60 @@ button {
   animation: hpLetterSlideIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Lienzo principal de invitación pública con imagen de fondo 9:19.5 */
+.hp-invitation-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  aspect-ratio: 9 / 19.5;
+  background-image: url('/fondo-invitacion.jpeg');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: center top;
+  container-type: inline-size;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.hp-gold-metal-btn {
+  background: linear-gradient(180deg, #e5c670 0%, #c9a24b 50%, #a57d2c 100%);
+  border: 1px solid #6b4c10;
+  color: #241409;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 245, 210, 0.65),
+    inset 0 -1px 2px rgba(90, 58, 10, 0.45);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.hp-gold-metal-btn:hover {
+  filter: brightness(1.06);
+}
+
+.hp-gold-metal-btn:active {
+  transform: scale(0.985);
+}
+
+.hp-gold-secondary-btn {
+  background: linear-gradient(180deg, #dbb862 0%, #bd953e 52%, #977225 100%);
+  border: 1px solid #5e420e;
+  color: #231308;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 244, 204, 0.55),
+    inset 0 -1px 2px rgba(80, 50, 8, 0.4);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.hp-gold-secondary-btn:hover {
+  filter: brightness(1.06);
+}
+
+.hp-gold-secondary-btn:active {
+  transform: scale(0.985);
+}
+
 /* Hoja de impresión A4 (oculta en pantalla, única visible al imprimir) */
 .print-only-sheet {
   display: none;

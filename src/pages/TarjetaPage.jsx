@@ -23,6 +23,7 @@ import {
   guardarMensajeBase,
   construirLinkInvitacion,
   construirMensajeInvitacion,
+  construirUrlWhatsApp,
   formatearFechaLarga,
   MENSAJE_BASE_DEFAULT,
 } from '../services/eventoService';
@@ -170,11 +171,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
   };
 
   const handleEnviarWhatsApp = () => {
-    const numero = (familiaSeleccionada?.telefono_whatsapp || '').replace(/\D/g, '');
-    const encoded = encodeURIComponent(mensajeFinal);
-    const url = numero
-      ? `https://wa.me/549${numero}?text=${encoded}`
-      : `https://wa.me/?text=${encoded}`;
+    const url = construirUrlWhatsApp(familiaSeleccionada?.telefono_whatsapp, mensajeFinal);
     window.open(url, '_blank');
   };
 

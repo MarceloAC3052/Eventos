@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { generateLocalId, getActiveEventoId } from './session';
 import { registrarActividad } from './actividadService';
 import { normalizarMesa } from './mesasService';
+import { normalizarFechaISO } from './eventoService';
 
 const parseNotasFamilia = (row) => {
   const fallbackConfirmado = Boolean(row.confirmado);
@@ -384,6 +385,7 @@ export const getInvitacionPublicaPorId = async (familiaId) => {
     evento: eventoRow
       ? {
           ...eventoRow,
+          fecha: normalizarFechaISO(eventoRow.fecha) || null,
           presupuesto: Number(eventoRow.presupuesto || 0),
           presupuesto_total: Number(eventoRow.presupuesto || 0),
         }

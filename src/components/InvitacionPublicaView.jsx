@@ -884,14 +884,14 @@ export default function InvitacionPublicaView() {
         <button
           type="button"
           onClick={handleAbrirRsvp}
-          className="hp-gold-metal-btn"
+          className="hp-gold-secondary-btn"
           style={{
             width: '100%',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            borderRadius: '10px',
+            borderRadius: '9px',
             padding: '12px 16px',
             fontFamily: hpTheme.fonts.heading,
             fontSize: '0.88rem',
@@ -1034,7 +1034,7 @@ export default function InvitacionPublicaView() {
               <button
                 type="button"
                 onClick={handleCerrarRsvp}
-                className="hp-gold-metal-btn"
+                className="hp-gold-secondary-btn"
                 style={{
                   width: '100%',
                   marginTop: '6px',
@@ -1391,7 +1391,7 @@ export default function InvitacionPublicaView() {
               <button
                 type="submit"
                 disabled={enviando || cargandoFamilias || !familiaSeleccionada}
-                className="hp-gold-metal-btn"
+                className="hp-gold-secondary-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',

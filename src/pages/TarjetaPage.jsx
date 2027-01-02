@@ -13,8 +13,6 @@ import {
   Sparkles,
   ExternalLink,
   Link2,
-  Shield,
-  Crown,
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
@@ -29,7 +27,6 @@ import {
 } from '../services/eventoService';
 
 const PLACEHOLDERS = [
-  '{familia}',
   '{quinceanera}',
   '{fecha}',
   '{hora}',
@@ -39,8 +36,7 @@ const PLACEHOLDERS = [
   '{link}',
 ];
 
-export default function TarjetaPage({ evento = null, familias = [], mesas = [], onDataChange }) {
-  const [familiaId, setFamiliaId] = useState(() => familias[0]?.id || '');
+export default function TarjetaPage({ evento = null, onDataChange }) {
   const [copiadoMensaje, setCopiadoMensaje] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -61,33 +57,15 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
     presupuesto_total: '',
   });
 
-  const familiaSeleccionada = useMemo(() => {
-    if (!familias.length) return null;
-    if (!familiaId) return familias[0];
-    return familias.find((f) => f.id === familiaId) || familias[0];
-  }, [familias, familiaId]);
-
-  const mesaAsignada = useMemo(() => {
-    if (!familiaSeleccionada?.mesa_id) return null;
-    return mesas.find((m) => m.id === familiaSeleccionada.mesa_id) || null;
-  }, [familiaSeleccionada, mesas]);
-
-  const linkPrivado = useMemo(
-    () => (familiaSeleccionada?.id ? construirLinkInvitacion(familiaSeleccionada.id) : ''),
-    [familiaSeleccionada]
-  );
+  const linkPublico = useMemo(() => construirLinkInvitacion(), []);
 
   const mensajeFinal = useMemo(
-    () => construirMensajeInvitacion(evento, familiaSeleccionada),
-    [evento, familiaSeleccionada]
+    () => construirMensajeInvitacion(evento, null),
+    [evento]
   );
 
   const quinceanera = evento?.nombre_quinceanera || 'Fiorella';
   const inicial = quinceanera.trim().charAt(0).toUpperCase() || 'F';
-  const totalInvitados = familiaSeleccionada?.invitados?.length || 0;
-  const esGranComedor =
-    mesaAsignada?.color === 'gold' ||
-    (mesaAsignada?.nombre || '').toLowerCase().includes('gran comedor');
 
   const abrirModalMensaje = () => {
     setMensajeDraft(getMensajeBase(evento));
@@ -156,8 +134,8 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
   };
 
   const handleCopiarLink = () => {
-    if (!linkPrivado) return;
-    copiarAlPortapapeles(linkPrivado, () => {
+    if (!linkPublico) return;
+    copiarAlPortapapeles(linkPublico, () => {
       setCopiadoLink(true);
       setTimeout(() => setCopiadoLink(false), 2200);
     });
@@ -171,7 +149,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
   };
 
   const handleEnviarWhatsApp = () => {
-    const url = construirUrlWhatsApp(familiaSeleccionada?.telefono_whatsapp, mensajeFinal);
+    const url = construirUrlWhatsApp('', mensajeFinal);
     window.open(url, '_blank');
   };
 
@@ -215,7 +193,7 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
               textTransform: 'uppercase',
             }}
           >
-            Invitación digital · Enlace privado por familia
+            Invitación digital · Enlace público único
           </p>
           <h2
             style={{
@@ -270,121 +248,84 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
         </div>
       </div>
 
-      {/* Selector de familia + Enlace privado único */}
+      {/* Enlace público único para compartir con todos los invitados */}
       <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div>
-          <label
-            htmlFor="tarjeta-select-familia"
-            style={{
-              display: 'block',
-              fontSize: '0.78rem',
-              color: hpTheme.colors.goldLight,
-              marginBottom: '6px',
-              fontWeight: 600,
-            }}
-          >
-            Seleccioná una familia para ver su enlace privado
-          </label>
-          <select
-            id="tarjeta-select-familia"
-            value={familiaSeleccionada?.id || ''}
-            onChange={(e) => setFamiliaId(e.target.value)}
-            style={inputStyle}
-          >
-            {familias.length === 0 ? (
-              <option value="">Todavía no hay familias cargadas</option>
-            ) : (
-              familias.map((f) => {
-                const mesa = mesas.find((m) => m.id === f.mesa_id)?.nombre;
-                return (
-                  <option key={f.id} value={f.id}>
-                    {f.nombre} ({f.invitados.length} pers.)
-                    {mesa ? ` · ${mesa}` : ' · sin mesa'}
-                  </option>
-                );
-              })
-            )}
-          </select>
-        </div>
+        <div
+          style={{
+            backgroundColor: hpTheme.colors.bgPrimary,
+            border: `1px solid ${hpTheme.colors.borderGold}`,
+            borderRadius: '11px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: hpTheme.colors.goldLight }}>
+            <Link2 size={14} color={hpTheme.colors.gold} />
+            <span>Enlace general para compartir por WhatsApp con todos los invitados:</span>
+          </div>
 
-        {linkPrivado && (
           <div
             style={{
-              backgroundColor: hpTheme.colors.bgPrimary,
-              border: `1px solid ${hpTheme.colors.borderGold}`,
-              borderRadius: '11px',
-              padding: '10px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px',
+              fontSize: '0.78rem',
+              color: hpTheme.colors.textSecondary,
+              wordBreak: 'break-all',
+              backgroundColor: 'rgba(255,255,255,0.03)',
+              padding: '7px 9px',
+              borderRadius: '8px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: hpTheme.colors.goldLight }}>
-              <Link2 size={14} color={hpTheme.colors.gold} />
-              <span>Enlace privado único (se actualiza solo si editás la familia o su mesa):</span>
-            </div>
+            {linkPublico}
+          </div>
 
-            <div
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleCopiarLink}
               style={{
-                fontSize: '0.76rem',
-                color: hpTheme.colors.textSecondary,
-                wordBreak: 'break-all',
-                backgroundColor: 'rgba(255,255,255,0.03)',
-                padding: '7px 9px',
-                borderRadius: '8px',
+                flex: '1 1 130px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                color: hpTheme.colors.goldLight,
+                border: `1px solid ${hpTheme.colors.borderGold}`,
+                borderRadius: '9px',
+                padding: '8px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
               }}
             >
-              {linkPrivado}
-            </div>
+              {copiadoLink ? <Check size={14} /> : <Copy size={14} />}
+              {copiadoLink ? '¡Enlace copiado!' : 'Copiar enlace'}
+            </button>
 
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleCopiarLink}
-                style={{
-                  flex: '1 1 130px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  backgroundColor: 'rgba(212, 175, 55, 0.16)',
-                  color: hpTheme.colors.goldLight,
-                  border: `1px solid ${hpTheme.colors.borderGold}`,
-                  borderRadius: '9px',
-                  padding: '8px 12px',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                }}
-              >
-                {copiadoLink ? <Check size={14} /> : <Copy size={14} />}
-                {copiadoLink ? '¡Enlace copiado!' : 'Copiar enlace'}
-              </button>
-
-              <a
-                href={linkPrivado}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  flex: '1 1 130px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  backgroundColor: hpTheme.colors.gold,
-                  color: hpTheme.colors.bgPrimary,
-                  textDecoration: 'none',
-                  borderRadius: '9px',
-                  padding: '8px 12px',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                }}
-              >
-                <ExternalLink size={14} />
-                Ver vista pública
-              </a>
-            </div>
+            <a
+              href={`${linkPublico}/invitacion`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                flex: '1 1 130px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                backgroundColor: hpTheme.colors.gold,
+                color: hpTheme.colors.bgPrimary,
+                textDecoration: 'none',
+                borderRadius: '9px',
+                padding: '8px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+              }}
+            >
+              <ExternalLink size={14} />
+              Ver vista pública
+            </a>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Vista previa sobria estilo Carta de Pergamino (sin QR) */}
@@ -474,59 +415,6 @@ export default function TarjetaPage({ evento = null, familias = [], mesas = [], 
           >
             &ldquo;Con gran alegría te invitamos a compartir una noche mágica.&rdquo;
           </p>
-
-          {familiaSeleccionada && (
-            <div
-              style={{
-                width: '100%',
-                maxWidth: '440px',
-                backgroundColor: 'rgba(153, 122, 21, 0.1)',
-                border: '1px solid rgba(153, 122, 21, 0.42)',
-                borderRadius: '10px',
-                padding: '12px 14px',
-              }}
-            >
-              <p
-                style={{
-                  fontFamily: hpTheme.fonts.heading,
-                  fontSize: '0.92rem',
-                  color: '#5B1A1A',
-                  fontWeight: 700,
-                }}
-              >
-                PARA: {familiaSeleccionada.nombre}
-              </p>
-              <p
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontFamily: hpTheme.fonts.heading,
-                  fontSize: '0.82rem',
-                  color: '#6E510F',
-                  marginTop: '5px',
-                  fontWeight: 600,
-                }}
-              >
-                {esGranComedor ? <Crown size={14} /> : <Shield size={14} />}
-                Casa asignada: {mesaAsignada ? mesaAsignada.nombre : 'A definir en recepción'}
-              </p>
-              {totalInvitados > 0 && (
-                <p
-                  style={{
-                    fontFamily: "'Cormorant Garamond', Georgia, serif",
-                    fontSize: '0.92rem',
-                    fontStyle: 'italic',
-                    color: '#7A5922',
-                    marginTop: '4px',
-                  }}
-                >
-                  Pase personal e intransferible · Válido para {totalInvitados}{' '}
-                  {totalInvitados === 1 ? 'persona' : 'personas'}
-                </p>
-              )}
-            </div>
-          )}
 
           {/* Datos del evento */}
           <div

@@ -1,7 +1,7 @@
 {
   "name": "Mis 15 — El Gran Día",
   "short_name": "Mis 15",
-  "start_url": "/",
+  "start_url": "/admin",
   "display": "standalone",
   "background_color": "#0F172A",
   "theme_color": "#0F172A",

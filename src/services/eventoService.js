@@ -21,14 +21,21 @@ export {
   saveSesionEvento,
 };
 
-export const MENSAJE_BASE_DEFAULT = `✨ ¡Hola {familia}! ✨
+export const MENSAJE_BASE_DEFAULT = `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
+
+Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
+
+💌 Abrí la invitación y confirmá tu asistencia acá:
+{link}`;
+
+const MENSAJES_BASE_ANTERIORES = [
+  `✨ ¡Hola {familia}! ✨
 
 Con gran alegría los invitamos a compartir una noche mágica en los 15 años de {quinceanera}.
 
 💌 Abrí tu invitación personalizada y confirmá tu asistencia en este enlace privado:
-{link}`;
-
-const MENSAJE_BASE_ANTERIOR = `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
+{link}`,
+  `✨ ¡Están invitados a los 15 años de {quinceanera}! ✨
 
 Querida {familia}:
 Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
@@ -39,7 +46,8 @@ Con gran alegría los invitamos a compartir una noche mágica e inolvidable.
 👗 Dress code: {dress_code}
 
 💌 Abrí tu carta personalizada y confirmá tu asistencia en este enlace privado:
-{link}`;
+{link}`,
+];
 
 const capitalizarNombre = (texto = '') => {
   const limpio = String(texto || '').trim();
@@ -59,10 +67,9 @@ export const normalizarFechaISO = (valor) => {
   return str;
 };
 
-export const construirLinkInvitacion = (familiaId) => {
+export const construirLinkInvitacion = () => {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  if (!familiaId) return origin;
-  return `${origin}/invitacion/${familiaId}`;
+  return origin || 'https://eventos-woad-five.vercel.app';
 };
 
 export const construirUrlWhatsApp = (telefono = '', mensaje = '') => {
@@ -283,7 +290,7 @@ export const getMensajeBase = (evento = null) => {
   const eventoId = evento?.id || getActiveEventoId();
   const extras = getEventoExtras(eventoId);
   const texto = (evento?.mensaje_invitacion || extras.mensaje_invitacion || '').trim();
-  if (!texto || texto === MENSAJE_BASE_ANTERIOR.trim()) {
+  if (!texto || MENSAJES_BASE_ANTERIORES.some((prev) => prev.trim() === texto)) {
     return MENSAJE_BASE_DEFAULT;
   }
   return texto;
@@ -320,10 +327,10 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
       ? plantillaCustom
       : getMensajeBase(evento);
 
-  const nombreFamilia = familia?.nombre || 'Familia / Invitado';
+  const nombreFamilia = familia?.nombre || 'Familia';
   const nombreQuinceanera = capitalizarNombre(evento?.nombre_quinceanera || 'Fiorella');
-  const fechaFormateada = formatearFechaLarga(evento?.fecha);
-  const linkPrivado = familia?.id ? construirLinkInvitacion(familia.id) : '';
+  const fechaFormateada = formatearFechaLarga(evento?.fecha || '2027-03-06');
+  const linkPublico = construirLinkInvitacion();
 
   let resultado = plantilla
     .replaceAll('{familia}', nombreFamilia)
@@ -331,12 +338,12 @@ export const construirMensajeInvitacion = (evento, familia = null, plantillaCust
     .replaceAll('{fecha}', fechaFormateada)
     .replaceAll('{hora}', evento?.hora && evento.hora !== '21:00' ? evento.hora : '22:00')
     .replaceAll('{salon}', evento?.salon || 'Vallejo Eventos')
-    .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'A confirmar')
-    .replaceAll('{dress_code}', evento?.dress_code || 'Elegante')
-    .replaceAll('{link}', linkPrivado || '(enlace disponible al seleccionar una familia)');
+    .replaceAll('{direccion}', evento?.direccion || evento?.salon || 'Vallejo Eventos')
+    .replaceAll('{dress_code}', evento?.dress_code || 'Elegante · Toque Mágico opcional')
+    .replaceAll('{link}', linkPublico);
 
-  if (linkPrivado && !plantilla.includes('{link}')) {
-    resultado = `${resultado.trim()}\n\n💌 Abrí tu invitación aquí:\n${linkPrivado}`;
+  if (linkPublico && !plantilla.includes('{link}')) {
+    resultado = `${resultado.trim()}\n\n💌 Abrí la invitación aquí:\n${linkPublico}`;
   }
 
   return resultado;

@@ -79,11 +79,24 @@ const formatFechaHoraCorta = (iso) => {
 };
 
 function App() {
-  // 1. Vista pública de invitación por enlace privado (/invitacion/:id)
-  const [invitacionFamiliaId] = useState(() => {
-    if (typeof window === 'undefined') return null;
-    const match = window.location.pathname.match(/^\/invitacion\/([^/]+)\/?$/i);
-    return match ? decodeURIComponent(match[1]) : null;
+  // Vista pública general en la URL base (/) y en /invitacion;
+  // el panel de organizador vive en /admin (o /panel) y en PWA instalada con sesión activa.
+  const [esVistaPublica] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const path = window.location.pathname.toLowerCase();
+    if (path.startsWith('/admin') || path.startsWith('/panel')) {
+      return false;
+    }
+    if (path.startsWith('/invitacion')) {
+      return true;
+    }
+    const esStandalone =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      Boolean(window.navigator?.standalone);
+    if (esStandalone && getPerfil() && getActiveEventoId()) {
+      return false;
+    }
+    return true;
   });
 
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -124,7 +137,7 @@ function App() {
 
   const cargarTodo = useCallback(
     async ({ silencioso = false } = {}) => {
-      if (invitacionFamiliaId) return;
+      if (esVistaPublica) return;
       const eventoId = getActiveEventoId();
       if (!eventoId) {
         setData({
@@ -181,12 +194,12 @@ function App() {
         setSincronizando(false);
       }
     },
-    [invitacionFamiliaId]
+    [esVistaPublica]
   );
 
   // Carga inicial cuando cambia el evento activo
   useEffect(() => {
-    if (invitacionFamiliaId || !perfil || !activeEventoId) return undefined;
+    if (esVistaPublica || !perfil || !activeEventoId) return undefined;
     let cancelado = false;
     Promise.resolve().then(() => {
       if (!cancelado) {
@@ -196,11 +209,11 @@ function App() {
     return () => {
       cancelado = true;
     };
-  }, [invitacionFamiliaId, perfil, activeEventoId, cargarTodo]);
+  }, [esVistaPublica, perfil, activeEventoId, cargarTodo]);
 
   // Suscripción en tiempo real a cambios de cualquier familiar en Supabase
   useEffect(() => {
-    if (invitacionFamiliaId || !activeEventoId) return undefined;
+    if (esVistaPublica || !activeEventoId) return undefined;
 
     const tablasConEventoId = [
       'mesas',
@@ -252,7 +265,7 @@ function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       supabase.removeChannel(channel);
     };
-  }, [invitacionFamiliaId, activeEventoId, cargarTodo]);
+  }, [esVistaPublica, activeEventoId, cargarTodo]);
 
   const handleDataChange = useCallback(async () => {
     await cargarTodo({ silencioso: true });
@@ -316,9 +329,9 @@ function App() {
     return diff > 0 ? diff : 0;
   }, [data.evento, hoyBase]);
 
-  // Si la URL es /invitacion/:id, mostrar directamente la carta privada desde Supabase
-  if (invitacionFamiliaId) {
-    return <InvitacionPublicaView familiaId={invitacionFamiliaId} />;
+  // Vista pública general (URL base / o /invitacion)
+  if (esVistaPublica) {
+    return <InvitacionPublicaView />;
   }
 
   // Si todavía no hay perfil o evento activo en sesión, mostrar Onboarding
@@ -884,8 +897,6 @@ function App() {
         {activeTab === 'tarjeta' && (
           <TarjetaPage
             evento={data.evento}
-            familias={data.familias}
-            mesas={data.mesas}
             onDataChange={handleDataChange}
           />
         )}

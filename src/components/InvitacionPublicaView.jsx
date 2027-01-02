@@ -687,7 +687,9 @@ export default function InvitacionPublicaView({ familiaId }) {
                       color: casaEstilo.badgeText,
                     }}
                   >
-                    Casa asignada: {mesa ? mesa.nombre : 'A definir en recepción'}
+                    {mesa
+                      ? `${(mesa.casaLabel || mesa.nombre).toUpperCase()} · ${mesa.etiquetaMesa || 'Mesa 1'}`
+                      : 'Casa y mesa a definir en recepción'}
                   </span>
                 </div>
 

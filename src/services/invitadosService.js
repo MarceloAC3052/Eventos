@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { generateLocalId, getActiveEventoId } from './session';
 import { registrarActividad } from './actividadService';
+import { normalizarMesa } from './mesasService';
 
 const parseNotasFamilia = (row) => {
   const fallbackConfirmado = Boolean(row.confirmado);
@@ -387,16 +388,7 @@ export const getInvitacionPublicaPorId = async (familiaId) => {
           presupuesto_total: Number(eventoRow.presupuesto || 0),
         }
       : null,
-    mesa: mesaRow
-      ? {
-          id: mesaRow.id,
-          evento_id: mesaRow.evento_id,
-          nombre: mesaRow.nombre,
-          capacidad: Number(mesaRow.capacidad || 10),
-          capacidad_max: Number(mesaRow.capacidad || 10),
-          color: mesaRow.color || 'gold',
-        }
-      : null,
+    mesa: mesaRow ? normalizarMesa(mesaRow) : null,
   };
 };
 

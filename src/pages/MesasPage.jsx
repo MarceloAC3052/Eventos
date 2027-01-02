@@ -12,11 +12,16 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import {
+  CASAS_META,
+  CASAS_ORDEN,
   crearMesa,
   actualizarMesa,
   eliminarMesa,
   asignarFamiliaAMesa,
   crearMesasBaseSiVacio,
+  siguienteNumeroParaCasa,
+  formatOpcionMesaSelect,
+  getEstadoDisponibilidadMesa,
 } from '../services/mesasService';
 
 const CASAS_ESTILOS = {
@@ -27,7 +32,7 @@ const CASAS_ESTILOS = {
     bg: hpTheme.colors.gryffindor.bg,
     text: hpTheme.colors.gryffindor.text,
     border: 'rgba(220, 38, 38, 0.45)',
-    gradient: `linear-gradient(135deg, rgba(127, 29, 29, 0.42) 0%, ${hpTheme.colors.bgCard} 75%)`,
+    gradient: `linear-gradient(135deg, rgba(127, 29, 29, 0.36) 0%, ${hpTheme.colors.bgCard} 78%)`,
   },
   slytherin: {
     label: 'Slytherin',
@@ -36,7 +41,7 @@ const CASAS_ESTILOS = {
     bg: hpTheme.colors.slytherin.bg,
     text: hpTheme.colors.slytherin.text,
     border: 'rgba(22, 163, 74, 0.45)',
-    gradient: `linear-gradient(135deg, rgba(20, 83, 45, 0.42) 0%, ${hpTheme.colors.bgCard} 75%)`,
+    gradient: `linear-gradient(135deg, rgba(20, 83, 45, 0.36) 0%, ${hpTheme.colors.bgCard} 78%)`,
   },
   ravenclaw: {
     label: 'Ravenclaw',
@@ -45,7 +50,7 @@ const CASAS_ESTILOS = {
     bg: hpTheme.colors.ravenclaw.bg,
     text: hpTheme.colors.ravenclaw.text,
     border: 'rgba(37, 99, 235, 0.45)',
-    gradient: `linear-gradient(135deg, rgba(30, 58, 138, 0.42) 0%, ${hpTheme.colors.bgCard} 75%)`,
+    gradient: `linear-gradient(135deg, rgba(30, 58, 138, 0.36) 0%, ${hpTheme.colors.bgCard} 78%)`,
   },
   hufflepuff: {
     label: 'Hufflepuff',
@@ -54,26 +59,29 @@ const CASAS_ESTILOS = {
     bg: hpTheme.colors.hufflepuff.bg,
     text: hpTheme.colors.hufflepuff.text,
     border: 'rgba(202, 138, 4, 0.45)',
-    gradient: `linear-gradient(135deg, rgba(133, 77, 14, 0.42) 0%, ${hpTheme.colors.bgCard} 75%)`,
+    gradient: `linear-gradient(135deg, rgba(133, 77, 14, 0.36) 0%, ${hpTheme.colors.bgCard} 78%)`,
   },
   gold: {
-    label: 'Gran Comedor (Dorado)',
+    label: 'Gran Comedor',
     accent: hpTheme.colors.gold,
     main: hpTheme.colors.goldDark,
     bg: 'rgba(212, 175, 55, 0.18)',
     text: hpTheme.colors.goldLight,
     border: 'rgba(212, 175, 55, 0.55)',
-    gradient: `linear-gradient(135deg, rgba(153, 122, 21, 0.32) 0%, ${hpTheme.colors.bgCard} 70%)`,
+    gradient: `linear-gradient(135deg, rgba(153, 122, 21, 0.28) 0%, ${hpTheme.colors.bgCard} 75%)`,
   },
 };
+
+const CAPACIDADES_RAPIDAS = [8, 10, 12];
 
 export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [mesaEditando, setMesaEditando] = useState(null);
-  const [nombre, setNombre] = useState('');
+  const [etiquetaMesa, setEtiquetaMesa] = useState('Mesa 1');
   const [capacidadMax, setCapacidadMax] = useState('10');
   const [color, setColor] = useState('gryffindor');
   const [guardando, setGuardando] = useState(false);
+  const [creandoCasaKey, setCreandoCasaKey] = useState(null);
 
   const resumen = useMemo(() => {
     const capacidadTotal = mesas.reduce((acc, m) => acc + Number(m.capacidad_max || 0), 0);
@@ -82,42 +90,80 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
     return { capacidadTotal, totalOcupados, excedidas };
   }, [mesas]);
 
+  const seccionesPorCasa = useMemo(() => {
+    return CASAS_ORDEN.map((casaKey) => {
+      const mesasCasa = mesas.filter((m) => (m.casa || m.color) === casaKey);
+      const totalPersonas = mesasCasa.reduce((acc, m) => acc + m.ocupados, 0);
+      const capacidadCasa = mesasCasa.reduce((acc, m) => acc + Number(m.capacidad_max || 0), 0);
+      const excedidasCasa = mesasCasa.filter((m) => m.excedida).length;
+      return {
+        casaKey,
+        meta: CASAS_META[casaKey],
+        estilo: CASAS_ESTILOS[casaKey] || CASAS_ESTILOS.gold,
+        mesas: mesasCasa,
+        totalPersonas,
+        capacidadCasa,
+        excedidasCasa,
+      };
+    });
+  }, [mesas]);
+
   const familiasSinMesa = useMemo(
     () => familias.filter((f) => !f.mesa_id || !mesas.some((m) => m.id === f.mesa_id)),
     [familias, mesas]
   );
 
-  const abrirModalNueva = () => {
+  const abrirModalNueva = (casaInicial = 'gryffindor') => {
+    const siguiente = siguienteNumeroParaCasa(mesas, casaInicial);
     setMesaEditando(null);
-    setNombre('');
-    setCapacidadMax('10');
-    setColor('gryffindor');
+    setColor(casaInicial);
+    setEtiquetaMesa(`Mesa ${siguiente}`);
+    setCapacidadMax(casaInicial === 'gold' ? '12' : '10');
     setModalAbierto(true);
   };
 
   const abrirModalEditar = (mesa) => {
     setMesaEditando(mesa);
-    setNombre(mesa.nombre);
-    setCapacidadMax(String(mesa.capacidad_max));
-    setColor(mesa.color || 'gryffindor');
+    setColor(mesa.casa || mesa.color || 'gryffindor');
+    setEtiquetaMesa(mesa.etiquetaMesa || `Mesa ${mesa.numero || 1}`);
+    setCapacidadMax(String(mesa.capacidad_max || 10));
     setModalAbierto(true);
+  };
+
+  const handleAgregarMesaRapidaEnCasa = async (casaKey) => {
+    if (creandoCasaKey) return;
+    setCreandoCasaKey(casaKey);
+    try {
+      const siguiente = siguienteNumeroParaCasa(mesas, casaKey);
+      await crearMesa({
+        color: casaKey,
+        numero: siguiente,
+        etiquetaMesa: `Mesa ${siguiente}`,
+        capacidad_max: casaKey === 'gold' ? 12 : 10,
+      });
+      await onDataChange();
+    } catch (err) {
+      window.alert(err?.message || 'No se pudo crear la nueva mesa.');
+    } finally {
+      setCreandoCasaKey(null);
+    }
   };
 
   const handleGuardarMesa = async (e) => {
     e.preventDefault();
-    if (!nombre.trim() || guardando) return;
+    if (!etiquetaMesa.trim() || guardando) return;
 
     setGuardando(true);
     try {
       if (mesaEditando) {
         await actualizarMesa(mesaEditando.id, {
-          nombre,
+          etiquetaMesa: etiquetaMesa.trim(),
           capacidad_max: Number(capacidadMax) || 10,
           color,
         });
       } else {
         await crearMesa({
-          nombre,
+          etiquetaMesa: etiquetaMesa.trim(),
           capacidad_max: Number(capacidadMax) || 10,
           color,
         });
@@ -136,11 +182,11 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
   const handleEliminarMesa = async (mesa) => {
     if (
       window.confirm(
-        `¿Eliminar la mesa "${mesa.nombre}"? Las familias asignadas quedarán sin mesa.`
+        `¿Eliminar "${mesa.nombreCompleto}"? Las familias asignadas quedarán sin mesa.`
       )
     ) {
       try {
-        await eliminarMesa(mesa.id, mesa.nombre);
+        await eliminarMesa(mesa.id, mesa.nombreCompleto);
         await onDataChange();
       } catch (err) {
         window.alert(err?.message || 'Error al eliminar la mesa.');
@@ -157,7 +203,7 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
         familiaId,
         nuevaMesaId || null,
         fam?.nombre || '',
-        mesaDestino?.nombre || 'Sin mesa'
+        mesaDestino?.nombreCompleto || 'Sin mesa'
       );
       await onDataChange();
     } catch (err) {
@@ -197,7 +243,7 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
               textTransform: 'uppercase',
             }}
           >
-            {resumen.totalOcupados} / {resumen.capacidadTotal} lugares asignados · {mesas.length} mesas
+            {resumen.totalOcupados} / {resumen.capacidadTotal} lugares asignados · {mesas.length} mesa(s)
           </p>
           <h2
             style={{
@@ -207,12 +253,12 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
               marginTop: '2px',
             }}
           >
-            Mesas y Casas
+            Casas y Mesas
           </h2>
         </div>
 
         <button
-          onClick={abrirModalNueva}
+          onClick={() => abrirModalNueva('gryffindor')}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -231,7 +277,7 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
         </button>
       </div>
 
-      {/* Alerta global si alguna mesa supera capacidad */}
+      {/* Alerta global si alguna mesa individual supera capacidad */}
       {resumen.excedidas > 0 && (
         <div
           style={{
@@ -248,12 +294,13 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
         >
           <AlertTriangle size={18} style={{ flexShrink: 0 }} />
           <span>
-            Hay {resumen.excedidas} mesa(s) que superan su capacidad máxima. Reasigná alguna familia o ampliá el cupo.
+            Hay {resumen.excedidas} mesa(s) que superan su capacidad individual. Tocá{' '}
+            <strong>+ Agregar mesa</strong> dentro de la casa y reasigná alguna familia o editá el cupo.
           </span>
         </div>
       )}
 
-      {/* Estado vacío con botón rápido para cargar las 5 mesas base */}
+      {/* Estado vacío inicial con botón rápido para las 5 mesas base */}
       {mesas.length === 0 && (
         <div
           style={{
@@ -304,46 +351,41 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
         </div>
       )}
 
-      {/* Grilla de Mesas */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '14px',
-        }}
-      >
-        {mesas.map((mesa) => {
-          const estilo = CASAS_ESTILOS[mesa.color] || CASAS_ESTILOS.gold;
-          const esGranComedor =
-            mesa.color === 'gold' || mesa.nombre.toLowerCase().includes('gran comedor');
-          const porcentaje =
-            mesa.capacidad_max > 0
-              ? Math.min(Math.round((mesa.ocupados / mesa.capacidad_max) * 100), 100)
-              : 0;
-          const familiasDisponibles = familias.filter((f) => f.mesa_id !== mesa.id);
+      {/* Secciones agrupadas por Casa (4 Casas + Gran Comedor) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {seccionesPorCasa.map(({ casaKey, meta, estilo, mesas: mesasCasa, totalPersonas, capacidadCasa }) => {
+          const esGranComedor = casaKey === 'gold';
+          const creandoEstaCasa = creandoCasaKey === casaKey;
 
           return (
-            <div
-              key={mesa.id}
+            <section
+              key={casaKey}
               style={{
-                gridColumn: esGranComedor ? '1 / -1' : 'auto',
                 background: estilo.gradient,
-                border: `1px solid ${mesa.excedida ? hpTheme.colors.gryffindor.light : estilo.border}`,
-                borderRadius: '14px',
+                border: `1px solid ${estilo.border}`,
+                borderRadius: '16px',
                 padding: '16px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '12px',
+                gap: '14px',
               }}
             >
-              {/* Cabecera de la mesa */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {/* Encabezado de la Casa con resumen y botón + Agregar mesa */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
                   <div
                     style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '10px',
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '11px',
                       backgroundColor: estilo.bg,
                       border: `1px solid ${estilo.border}`,
                       display: 'flex',
@@ -353,193 +395,319 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
                       flexShrink: 0,
                     }}
                   >
-                    {esGranComedor ? <Crown size={18} /> : <Shield size={18} />}
+                    {esGranComedor ? <Crown size={20} /> : <Shield size={20} />}
                   </div>
+
                   <div>
                     <h3
                       style={{
                         fontFamily: hpTheme.fonts.heading,
-                        fontSize: '1.05rem',
+                        fontSize: '1.1rem',
                         color: estilo.text,
+                        letterSpacing: '0.03em',
                       }}
                     >
-                      {mesa.nombre}
+                      {meta.label}
                     </h3>
-                    <span style={{ fontSize: '0.75rem', color: hpTheme.colors.textMuted }}>
-                      {mesa.familias.length} familia(s) ·{' '}
-                      <strong style={{ color: mesa.excedida ? hpTheme.colors.gryffindor.text : hpTheme.colors.goldLight }}>
-                        {mesa.ocupados} / {mesa.capacidad_max}
-                      </strong>{' '}
-                      lugares
-                    </span>
+                    <p style={{ fontSize: '0.78rem', color: hpTheme.colors.textSecondary, marginTop: '2px' }}>
+                      <strong>{mesasCasa.length}</strong> {mesasCasa.length === 1 ? 'mesa' : 'mesas'} ·{' '}
+                      <strong style={{ color: hpTheme.colors.goldLight }}>{totalPersonas}</strong>{' '}
+                      {totalPersonas === 1 ? 'persona' : 'personas'}
+                      {capacidadCasa > 0 ? ` (cap. total ${capacidadCasa})` : ''}
+                    </p>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <button
-                    onClick={() => abrirModalEditar(mesa)}
-                    title="Editar mesa"
-                    style={{
-                      background: 'rgba(15, 23, 42, 0.45)',
-                      border: `1px solid ${hpTheme.colors.borderGold}`,
-                      borderRadius: '8px',
-                      color: hpTheme.colors.goldLight,
-                      padding: '6px',
-                      display: 'flex',
-                    }}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    onClick={() => handleEliminarMesa(mesa)}
-                    title="Eliminar mesa"
-                    style={{
-                      background: 'rgba(15, 23, 42, 0.45)',
-                      border: `1px solid rgba(220, 38, 38, 0.35)`,
-                      borderRadius: '8px',
-                      color: hpTheme.colors.gryffindor.text,
-                      padding: '6px',
-                      display: 'flex',
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={creandoEstaCasa}
+                  onClick={() => handleAgregarMesaRapidaEnCasa(casaKey)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                    color: estilo.text,
+                    border: `1px solid ${estilo.border}`,
+                    borderRadius: '9px',
+                    padding: '7px 12px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    opacity: creandoEstaCasa ? 0.65 : 1,
+                  }}
+                >
+                  <Plus size={15} />
+                  {creandoEstaCasa ? 'Agregando...' : 'Agregar mesa'}
+                </button>
               </div>
 
-              {/* Barra de ocupación */}
-              <div>
+              {/* Mesas individuales dentro de esta Casa */}
+              {mesasCasa.length === 0 ? (
                 <div
                   style={{
-                    height: '7px',
-                    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-                    borderRadius: '999px',
-                    overflow: 'hidden',
+                    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+                    borderRadius: '11px',
+                    padding: '14px',
+                    fontSize: '0.82rem',
+                    color: hpTheme.colors.textMuted,
+                    textAlign: 'center',
                   }}
                 >
-                  <div
-                    style={{
-                      width: `${porcentaje}%`,
-                      height: '100%',
-                      backgroundColor: mesa.excedida ? hpTheme.colors.gryffindor.light : estilo.accent,
-                      transition: 'width 0.25s ease',
-                    }}
-                  />
+                  Sin mesas en {meta.label}. Tocá <strong>+ Agregar mesa</strong> para crear Mesa 1.
                 </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(265px, 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {mesasCasa.map((mesa) => {
+                    const porcentaje =
+                      mesa.capacidad_max > 0
+                        ? Math.min(Math.round((mesa.ocupados / mesa.capacidad_max) * 100), 100)
+                        : 0;
+                    const estadoDisp = getEstadoDisponibilidadMesa(mesa);
+                    const colorEstadoDisp =
+                      estadoDisp.tipo === 'excedida'
+                        ? hpTheme.colors.gryffindor.text
+                        : estadoDisp.tipo === 'completa'
+                          ? hpTheme.colors.textSecondary
+                          : hpTheme.colors.slytherin.text;
+                    const familiasDisponibles = familias.filter((f) => f.mesa_id !== mesa.id);
 
-                {mesa.excedida && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      marginTop: '7px',
-                      color: hpTheme.colors.gryffindor.text,
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <AlertTriangle size={14} />
-                    <span>
-                      Supera la capacidad por {mesa.ocupados - mesa.capacidad_max} lugar(es)
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Familias asignadas */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {mesa.familias.length === 0 ? (
-                  <p style={{ fontSize: '0.8rem', color: hpTheme.colors.textMuted, fontStyle: 'italic' }}>
-                    Sin familias asignadas todavía.
-                  </p>
-                ) : (
-                  mesa.familias.map((fam) => (
-                    <div
-                      key={fam.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '8px',
-                        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-                        borderRadius: '9px',
-                        padding: '8px 10px',
-                        border: '1px solid rgba(255,255,255,0.06)',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <p
-                          style={{
-                            fontSize: '0.85rem',
-                            color: hpTheme.colors.textPrimary,
-                            fontWeight: 500,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {fam.nombre}
-                        </p>
-                        <p style={{ fontSize: '0.72rem', color: hpTheme.colors.textMuted }}>
-                          {fam.cantidad_personas} integrante(s)
-                        </p>
-                      </div>
-
-                      <select
-                        aria-label={`Cambiar mesa de ${fam.nombre}`}
-                        value={mesa.id}
-                        onChange={(e) => handleAsignarFamilia(fam.id, e.target.value)}
+                    return (
+                      <div
+                        key={mesa.id}
                         style={{
-                          backgroundColor: hpTheme.colors.bgCard,
-                          color: hpTheme.colors.goldLight,
-                          border: `1px solid ${hpTheme.colors.borderGold}`,
-                          borderRadius: '8px',
-                          padding: '4px 8px',
-                          fontSize: '0.74rem',
-                          maxWidth: '130px',
-                          cursor: 'pointer',
+                          backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                          border: `1px solid ${
+                            mesa.excedida ? hpTheme.colors.gryffindor.light : 'rgba(255,255,255,0.08)'
+                          }`,
+                          borderRadius: '12px',
+                          padding: '13px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px',
                         }}
                       >
-                        <option value="">Sin mesa</option>
-                        {mesas.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))
-                )}
-              </div>
+                        {/* Cabecera de la mesa individual */}
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            gap: '8px',
+                          }}
+                        >
+                          <div>
+                            <h4
+                              style={{
+                                fontFamily: hpTheme.fonts.heading,
+                                fontSize: '0.96rem',
+                                color: hpTheme.colors.goldLight,
+                              }}
+                            >
+                              {mesa.etiquetaMesa}
+                            </h4>
+                            <p style={{ fontSize: '0.75rem', color: hpTheme.colors.textMuted, marginTop: '2px', lineHeight: 1.35 }}>
+                              <strong
+                                style={{
+                                  color: mesa.excedida
+                                    ? hpTheme.colors.gryffindor.text
+                                    : hpTheme.colors.textPrimary,
+                                }}
+                              >
+                                {mesa.ocupados} / {mesa.capacidad_max} lugares
+                              </strong>{' '}
+                              ·{' '}
+                              <span style={{ color: colorEstadoDisp, fontWeight: 600 }}>
+                                {estadoDisp.texto}
+                              </span>
+                            </p>
+                          </div>
 
-              {/* Selector rápido para asignar familia a esta mesa */}
-              {familiasDisponibles.length > 0 && (
-                <select
-                  value=""
-                  onChange={(e) => handleAsignarFamilia(e.target.value, mesa.id)}
-                  style={{
-                    ...inputStyle,
-                    padding: '8px 10px',
-                    fontSize: '0.8rem',
-                    color: hpTheme.colors.goldLight,
-                    backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="">+ Asignar familia a {mesa.nombre}...</option>
-                  {familiasDisponibles.map((fam) => {
-                    const mesaActual = mesas.find((m) => m.id === fam.mesa_id)?.nombre;
-                    return (
-                      <option key={fam.id} value={fam.id}>
-                        {fam.nombre} ({fam.invitados.length} pers.)
-                        {mesaActual ? ` · en ${mesaActual}` : ' · sin mesa'}
-                      </option>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <button
+                              type="button"
+                              onClick={() => abrirModalEditar(mesa)}
+                              title="Editar capacidad y nombre de esta mesa"
+                              style={{
+                                background: 'rgba(30, 34, 51, 0.85)',
+                                border: `1px solid ${hpTheme.colors.borderGold}`,
+                                borderRadius: '7px',
+                                color: hpTheme.colors.goldLight,
+                                padding: '5px',
+                                display: 'flex',
+                              }}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEliminarMesa(mesa)}
+                              title="Eliminar esta mesa"
+                              style={{
+                                background: 'rgba(30, 34, 51, 0.85)',
+                                border: '1px solid rgba(220, 38, 38, 0.35)',
+                                borderRadius: '7px',
+                                color: hpTheme.colors.gryffindor.text,
+                                padding: '5px',
+                                display: 'flex',
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Barra de ocupación individual */}
+                        <div>
+                          <div
+                            style={{
+                              height: '6px',
+                              backgroundColor: '#090E1C',
+                              borderRadius: '999px',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${porcentaje}%`,
+                                height: '100%',
+                                backgroundColor: mesa.excedida
+                                  ? hpTheme.colors.gryffindor.light
+                                  : estilo.accent,
+                                transition: 'width 0.25s ease',
+                              }}
+                            />
+                          </div>
+
+                          {mesa.excedida && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                marginTop: '6px',
+                                color: hpTheme.colors.gryffindor.text,
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              <AlertTriangle size={13} />
+                              <span>
+                                Supera la capacidad por {mesa.ocupados - mesa.capacidad_max} lugar(es)
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Familias asignadas a esta mesa */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          {mesa.familias.length === 0 ? (
+                            <p
+                              style={{
+                                fontSize: '0.76rem',
+                                color: hpTheme.colors.textMuted,
+                                fontStyle: 'italic',
+                              }}
+                            >
+                              Mesa libre.
+                            </p>
+                          ) : (
+                            mesa.familias.map((fam) => (
+                              <div
+                                key={fam.id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  backgroundColor: hpTheme.colors.bgCard,
+                                  borderRadius: '8px',
+                                  padding: '7px 9px',
+                                  border: '1px solid rgba(255,255,255,0.05)',
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <p
+                                    style={{
+                                      fontSize: '0.82rem',
+                                      color: hpTheme.colors.textPrimary,
+                                      fontWeight: 500,
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {fam.nombre}
+                                  </p>
+                                  <p style={{ fontSize: '0.7rem', color: hpTheme.colors.textMuted }}>
+                                    {fam.cantidad_personas}{' '}
+                                    {fam.cantidad_personas === 1 ? 'persona' : 'personas'}
+                                  </p>
+                                </div>
+
+                                <select
+                                  aria-label={`Cambiar mesa de ${fam.nombre}`}
+                                  value={mesa.id}
+                                  onChange={(e) => handleAsignarFamilia(fam.id, e.target.value)}
+                                  style={{
+                                    backgroundColor: hpTheme.colors.bgPrimary,
+                                    color: hpTheme.colors.goldLight,
+                                    border: `1px solid ${hpTheme.colors.borderGold}`,
+                                    borderRadius: '7px',
+                                    padding: '4px 6px',
+                                    fontSize: '0.72rem',
+                                    maxWidth: '175px',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <option value="">Sin mesa</option>
+                                  {mesas.map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                      {formatOpcionMesaSelect(m)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        {/* Selector rápido para traer una familia a esta mesa */}
+                        {familiasDisponibles.length > 0 && (
+                          <select
+                            value=""
+                            onChange={(e) => handleAsignarFamilia(e.target.value, mesa.id)}
+                            style={{
+                              ...inputStyle,
+                              padding: '7px 9px',
+                              fontSize: '0.76rem',
+                              color: hpTheme.colors.goldLight,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <option value="">+ Asignar familia a {mesa.etiquetaMesa}...</option>
+                            {familiasDisponibles.map((fam) => {
+                              const mesaActual = mesas.find((m) => m.id === fam.mesa_id)?.nombreCompleto;
+                              return (
+                                <option key={fam.id} value={fam.id}>
+                                  {fam.nombre} ({fam.invitados.length} pers.)
+                                  {mesaActual ? ` · en ${mesaActual}` : ' · sin mesa'}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        )}
+                      </div>
                     );
                   })}
-                </select>
+                </div>
               )}
-            </div>
+            </section>
           );
         })}
       </div>
@@ -602,12 +770,13 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
                     padding: '6px 10px',
                     fontSize: '0.78rem',
                     cursor: 'pointer',
+                    maxWidth: '220px',
                   }}
                 >
                   <option value="">Elegir mesa...</option>
                   {mesas.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.nombre} ({m.ocupados}/{m.capacidad_max})
+                      {formatOpcionMesaSelect(m)}
                     </option>
                   ))}
                 </select>
@@ -629,11 +798,11 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
           }}
         >
           <UserCheck size={15} />
-          <span>Todas las familias cargadas tienen una mesa asignada.</span>
+          <span>Todas las familias cargadas tienen una mesa específica asignada.</span>
         </div>
       )}
 
-      {/* Modal Crear / Editar Mesa */}
+      {/* Modal Crear / Editar Mesa Individual */}
       {modalAbierto && (
         <div
           style={{
@@ -663,7 +832,7 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontFamily: hpTheme.fonts.heading, color: hpTheme.colors.gold }}>
-                {mesaEditando ? 'Editar Mesa' : 'Nueva Mesa Mágica'}
+                {mesaEditando ? 'Editar Mesa' : 'Nueva Mesa'}
               </h3>
               <button
                 type="button"
@@ -675,46 +844,31 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '5px' }}>
-                Nombre de la mesa
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Ej. Gryffindor 2, Mesa Amigos, Gran Comedor"
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '5px' }}>
-                Capacidad máxima (lugares)
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                required
-                value={capacidadMax}
-                onChange={(e) => setCapacidadMax(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', color: hpTheme.colors.goldLight, marginBottom: '6px' }}>
-                Color / Casa
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '0.78rem',
+                  color: hpTheme.colors.goldLight,
+                  marginBottom: '6px',
+                }}
+              >
+                Casa
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                {Object.entries(CASAS_ESTILOS).map(([key, cfg]) => {
+                {CASAS_ORDEN.map((key) => {
+                  const cfg = CASAS_ESTILOS[key];
                   const selected = color === key;
                   return (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setColor(key)}
+                      onClick={() => {
+                        setColor(key);
+                        if (!mesaEditando) {
+                          const sig = siguienteNumeroParaCasa(mesas, key);
+                          setEtiquetaMesa(`Mesa ${sig}`);
+                        }
+                      }}
                       style={{
                         gridColumn: key === 'gold' ? '1 / -1' : 'auto',
                         display: 'flex',
@@ -745,8 +899,87 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
               </div>
             </div>
 
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '0.78rem',
+                  color: hpTheme.colors.goldLight,
+                  marginBottom: '5px',
+                }}
+              >
+                Nombre / Número de mesa
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ej. Mesa 1, Mesa 2, Mesa Principal"
+                value={etiquetaMesa}
+                onChange={(e) => setEtiquetaMesa(e.target.value)}
+                style={inputStyle}
+              />
+              <p style={{ fontSize: '0.72rem', color: hpTheme.colors.textMuted, marginTop: '4px' }}>
+                Se mostrará como:{' '}
+                <strong style={{ color: hpTheme.colors.goldLight }}>
+                  {CASAS_META[color]?.label || 'Gran Comedor'} · {etiquetaMesa.trim() || 'Mesa 1'}
+                </strong>
+              </p>
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '0.78rem',
+                  color: hpTheme.colors.goldLight,
+                  marginBottom: '5px',
+                }}
+              >
+                Capacidad máxima de esta mesa (lugares)
+              </label>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  required
+                  value={capacidadMax}
+                  onChange={(e) => setCapacidadMax(e.target.value)}
+                  style={{ ...inputStyle, flex: 1 }}
+                />
+                <div style={{ display: 'flex', gap: '5px' }}>
+                  {CAPACIDADES_RAPIDAS.map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setCapacidadMax(String(num))}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border: `1px solid ${
+                          Number(capacidadMax) === num
+                            ? hpTheme.colors.gold
+                            : hpTheme.colors.borderGold
+                        }`,
+                        backgroundColor:
+                          Number(capacidadMax) === num
+                            ? 'rgba(212, 175, 55, 0.22)'
+                            : hpTheme.colors.bgPrimary,
+                        color: hpTheme.colors.goldLight,
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <button
               type="submit"
+              disabled={guardando}
               style={{
                 backgroundColor: hpTheme.colors.gold,
                 color: hpTheme.colors.bgPrimary,
@@ -756,9 +989,10 @@ export default function MesasPage({ mesas = [], familias = [], onDataChange }) {
                 fontWeight: 700,
                 fontSize: '0.9rem',
                 marginTop: '4px',
+                opacity: guardando ? 0.7 : 1,
               }}
             >
-              {mesaEditando ? 'Guardar cambios' : 'Crear mesa'}
+              {guardando ? 'Guardando...' : mesaEditando ? 'Guardar cambios' : 'Crear mesa'}
             </button>
           </form>
         </div>

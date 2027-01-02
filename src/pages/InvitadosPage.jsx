@@ -22,7 +22,9 @@ import {
 } from '../services/invitadosService';
 import {
   asignarFamiliaAMesa,
+  calcularMesasConOcupacion,
   crearMesasBaseSiVacio,
+  formatOpcionMesaSelect,
   getMesas,
 } from '../services/mesasService';
 import {
@@ -150,7 +152,7 @@ function FamiliaModal({
               <option value="">Sin mesa</option>
               {mesas.map((mesa) => (
                 <option key={mesa.id} value={mesa.id}>
-                  {mesa.nombre}
+                  {formatOpcionMesaSelect(mesa)}
                 </option>
               ))}
             </select>
@@ -360,7 +362,17 @@ export default function InvitadosPage({
     };
   }, [eventoIdActual, mesasProp]);
 
-  const mesas = mesasLocales !== null ? mesasLocales : mesasProp;
+  const mesasBase = mesasLocales !== null ? mesasLocales : mesasProp;
+
+  // Recalcular ocupación y lugares libres en vivo (incluyendo cambios optimistas instantáneos)
+  const mesas = useMemo(() => {
+    const familiasEfectivas = familias.map((f) =>
+      mesasOptimistas[f.id] !== undefined
+        ? { ...f, mesa_id: mesasOptimistas[f.id] || null }
+        : f
+    );
+    return calcularMesasConOcupacion(mesasBase, familiasEfectivas);
+  }, [mesasBase, familias, mesasOptimistas]);
 
   const handleCargarMesasBase = async () => {
     if (!eventoIdActual || cargandoMesasBase) return;
@@ -731,7 +743,7 @@ export default function InvitadosPage({
                         <option value="">Sin mesa</option>
                         {mesas.map((mesa) => (
                           <option key={mesa.id} value={mesa.id}>
-                            {mesa.nombre}
+                            {formatOpcionMesaSelect(mesa)}
                           </option>
                         ))}
                       </select>

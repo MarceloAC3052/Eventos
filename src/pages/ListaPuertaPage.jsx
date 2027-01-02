@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { hpTheme } from '../theme/harryPotterTheme';
 import { formatearFechaLarga } from '../services/eventoService';
+import { CASAS_META, CASAS_ORDEN } from '../services/mesasService';
 
 const MENU_LABELS = {
   normal: '',
@@ -316,11 +317,16 @@ export default function ListaPuertaPage({
     formatFechaHoraImpresion(new Date())
   );
 
-  // Resumen global (o del filtro de mesa actual)
+  // Resumen global (o del filtro de casa/mesa actual)
   const resumen = useMemo(() => {
     const familiasBase = familias.filter((fam) => {
       if (filtroMesaId === 'todas') return true;
       if (filtroMesaId === 'sin_mesa') return !fam.mesa_id;
+      if (filtroMesaId.startsWith('casa:')) {
+        const casaKey = filtroMesaId.slice(5);
+        const mesaObj = mesas.find((m) => m.id === fam.mesa_id);
+        return mesaObj && (mesaObj.casa || mesaObj.color) === casaKey;
+      }
       return fam.mesa_id === filtroMesaId;
     });
 
@@ -341,9 +347,9 @@ export default function ListaPuertaPage({
       confirmados,
       pendientes,
     };
-  }, [familias, filtroMesaId]);
+  }, [familias, mesas, filtroMesaId]);
 
-  // Agrupación por Casa / Mesa con familias ordenadas alfabéticamente
+  // Agrupación por Casa y Mesa específica con familias ordenadas alfabéticamente
   const gruposPorMesa = useMemo(() => {
     const ordenMesas = new Map();
     mesas.forEach((m, idx) => ordenMesas.set(m.id, idx));
@@ -356,7 +362,12 @@ export default function ListaPuertaPage({
 
       if (filtroMesaId !== 'todas') {
         if (filtroMesaId === 'sin_mesa' && mesaObj) return;
-        if (filtroMesaId !== 'sin_mesa' && claveMesa !== filtroMesaId) return;
+        if (filtroMesaId.startsWith('casa:')) {
+          const casaKey = filtroMesaId.slice(5);
+          if (!mesaObj || (mesaObj.casa || mesaObj.color) !== casaKey) return;
+        } else if (filtroMesaId !== 'sin_mesa' && claveMesa !== filtroMesaId) {
+          return;
+        }
       }
 
       const invitadosVisibles = (fam.invitados || []).filter((inv) => {
@@ -371,7 +382,9 @@ export default function ListaPuertaPage({
       if (!mapaGrupos.has(claveMesa)) {
         mapaGrupos.set(claveMesa, {
           mesaId: mesaObj?.id || null,
-          nombreMesa: mesaObj ? mesaObj.nombre : 'Sin mesa asignada',
+          nombreMesa: mesaObj
+            ? mesaObj.nombreCompleto || mesaObj.nombre
+            : 'Sin mesa asignada',
           orden: mesaObj ? ordenMesas.get(mesaObj.id) ?? 999 : 9999,
           familias: [],
           totalPersonas: 0,
@@ -399,7 +412,12 @@ export default function ListaPuertaPage({
   const nombreFiltroMesa = useMemo(() => {
     if (filtroMesaId === 'todas') return '';
     if (filtroMesaId === 'sin_mesa') return 'Sin mesa asignada';
-    return mesas.find((m) => m.id === filtroMesaId)?.nombre || '';
+    if (filtroMesaId.startsWith('casa:')) {
+      const casaKey = filtroMesaId.slice(5);
+      return `Casa ${CASAS_META[casaKey]?.label || casaKey}`;
+    }
+    const found = mesas.find((m) => m.id === filtroMesaId);
+    return found?.nombreCompleto || found?.nombre || '';
   }, [filtroMesaId, mesas]);
 
   const handleActualizar = async () => {
@@ -586,11 +604,20 @@ export default function ListaPuertaPage({
               }}
             >
               <option value="todas">Todas las casas / mesas</option>
-              {mesas.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
+              <optgroup label="Por Casa completa">
+                {CASAS_ORDEN.map((casaKey) => (
+                  <option key={`casa:${casaKey}`} value={`casa:${casaKey}`}>
+                    Toda la casa {CASAS_META[casaKey].label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Por Mesa específica">
+                {mesas.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombreCompleto || m.nombre}
+                  </option>
+                ))}
+              </optgroup>
               <option value="sin_mesa">Sin mesa asignada</option>
             </select>
           </div>

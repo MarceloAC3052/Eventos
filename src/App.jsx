@@ -29,7 +29,11 @@ import {
   getPerfil,
   reiniciarConfiguracion,
 } from './services/eventoService';
-import { calcularMesasConOcupacion, getMesas } from './services/mesasService';
+import {
+  calcularMesasConOcupacion,
+  getEstadoDisponibilidadMesa,
+  getMesas,
+} from './services/mesasService';
 import { getFamiliasConInvitados } from './services/invitadosService';
 import { getProveedoresConCuotas } from './services/pagosService';
 import { getInsumos } from './services/insumosService';
@@ -687,34 +691,41 @@ function App() {
                       Aún no creaste mesas. Podés agregarlas desde la pestaña Mesas.
                     </p>
                   ) : (
-                    mesasConOcupacion.map((mesa) => (
-                      <div
-                        key={mesa.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          backgroundColor: hpTheme.colors.bgSecondary,
-                          borderRadius: '10px',
-                          padding: '10px 12px',
-                          border: `1px solid ${
-                            mesa.excedida ? 'rgba(220, 38, 38, 0.45)' : 'rgba(255,255,255,0.05)'
-                          }`,
-                        }}
-                      >
-                        <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>{mesa.nombre}</span>
-                        <span
+                    mesasConOcupacion.map((mesa) => {
+                      const estadoDisp = getEstadoDisponibilidadMesa(mesa);
+                      const colorEstado =
+                        estadoDisp.tipo === 'excedida'
+                          ? hpTheme.colors.gryffindor.text
+                          : estadoDisp.tipo === 'completa'
+                            ? hpTheme.colors.textSecondary
+                            : hpTheme.colors.slytherin.text;
+
+                      return (
+                        <div
+                          key={mesa.id}
                           style={{
-                            fontSize: '0.82rem',
-                            color: mesa.excedida
-                              ? hpTheme.colors.gryffindor.text
-                              : hpTheme.colors.goldLight,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '8px',
+                            backgroundColor: hpTheme.colors.bgSecondary,
+                            borderRadius: '10px',
+                            padding: '10px 12px',
+                            border: `1px solid ${
+                              mesa.excedida ? 'rgba(220, 38, 38, 0.45)' : 'rgba(255,255,255,0.05)'
+                            }`,
                           }}
                         >
-                          {mesa.ocupados} / {mesa.capacidad_max} lug.
-                        </span>
-                      </div>
-                    ))
+                          <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>{mesa.nombre}</span>
+                          <span style={{ fontSize: '0.78rem', textAlign: 'right' }}>
+                            <strong style={{ color: hpTheme.colors.goldLight }}>
+                              {mesa.ocupados} / {mesa.capacidad_max}
+                            </strong>{' '}
+                            · <span style={{ color: colorEstado }}>{estadoDisp.texto}</span>
+                          </span>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               </div>
